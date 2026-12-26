@@ -1531,7 +1531,10 @@ describe("BL-135: a record acts only if this Frameback signed it for this projec
     const { signature } = await read(id);
     expect(seen.join()).not.toContain(secret);
     expect(seen.join()).not.toContain(signature);
-    for (const f of await fs.readdir(proj, { recursive: true, withFileTypes: true })) if (f.isFile()) expect(await fs.readFile(path.join(f.parentPath, f.name), "utf8")).not.toContain(secret);
+    for (const f of await fs.readdir(proj, { recursive: true, withFileTypes: true })) if (f.isFile()) {
+      const text = await fs.readFile(path.join(f.parentPath, f.name), "utf8").catch((e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return ""; throw e; }); // a lock or a temp file may be gone by now
+      expect(text).not.toContain(secret);
+    }
     expect((await act("cancel", { id })).status).toBe(200);
 
     await fs.writeFile(secretFile, "{");

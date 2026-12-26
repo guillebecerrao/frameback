@@ -297,7 +297,9 @@ describe.skipIf(!ffmpeg)("small hardening (BL-169 review finding 4)", () => {
     const engine = new LiveEngine({ cacheDir: path.join(tmp, "cache-remux"), idleMs: 60_000, maxProcs: 2 });
     engine.register(r);
     try {
-      const ts = await Promise.all([0, 1, 2, 3].map((n) => engine.segment(r.fp, "f".repeat(16), n)));
+      // one after another: asked at once, a slow machine may supersede one of them (503, ask again)
+      const ts: string[] = [];
+      for (const n of [0, 1, 2, 3]) ts.push(await engine.segment(r.fp, "f".repeat(16), n));
       await vi.waitFor(() => expect(engine.stats.runs).toBe(0), { timeout: 10_000 });
       const base = engine.stats.peakRuns;
       const out = await Promise.all(ts.map((f) => engine.remux(f)));

@@ -452,8 +452,9 @@ describe("confinement of the project path and the raw folder", () => {
     // a different regular file at the same path (other inode) is refused too
     const id2 = (await a.create(file("part2.mp4", 10))).json.uploadId;
     const part2 = path.join(rawDir, `.part2.mp4.${id2}.part`);
-    await fs.rm(part2);
-    await fs.writeFile(part2, "");
+    // made while the first one still exists: ext4 gives a freed inode number to the next file
+    await fs.writeFile(`${part2}.new`, "");
+    await fs.rename(`${part2}.new`, part2);
     expect((await a.put(id2, 0, Buffer.alloc(10))).status).toBe(409);
     expect(await rawNames()).not.toContain("part2.mp4");
   });

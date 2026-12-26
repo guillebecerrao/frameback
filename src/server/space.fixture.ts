@@ -95,13 +95,19 @@ export async function makeLab(): Promise<Lab> {
       return P(rel);
     },
     has: (rel) => fs.lstat(P(rel)).then(() => true, () => false),
-    manifest: (finals) => fs.writeFile(P("proyecto.json"), JSON.stringify({ schemaVersion: 1, kind: "frameback.project", name: "Demo", finals }, null, 2)),
+    // in one step, like Frameback writes it: the walk the server does when it starts must never read it half written
+    manifest: async (finals) => {
+      await fs.writeFile(P(".proyecto.json.new"), JSON.stringify({ schemaVersion: 1, kind: "frameback.project", name: "Demo", finals }, null, 2));
+      await fs.rename(P(".proyecto.json.new"), P("proyecto.json"));
+    },
     async serve(opts = {}) {
       const registry = new Registry();
       const server = http.createServer(createApp({ registry, root, ...opts, space: { trash, ...opts.space } }));
       await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
       closers.push(() => new Promise((r) => { server.close(() => r()); server.closeAllConnections(); }));
       const { port } = server.address() as AddressInfo;
+      // the walk the server does when it starts is over: a test that changes the project next is not answered from it
+      await call(port, "GET", "/api/projects");
       return { port, registry, get: (url) => call(port, "GET", url), post: (url, body, headers) => call(port, "POST", url, body, headers ?? { Origin: `http://127.0.0.1:${port}` }) };
     },
     async close() {
