@@ -6,6 +6,10 @@ import path from "node:path";
 import * as S from "../core/store.js";
 import type { Comment, ReviewBundle, ReviewSummary } from "../core/api.js";
 import { startServer, type RunningServer } from "./index.js";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+
+const pkgVersion = (JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json"), "utf8")) as { version: string }).version;
 
 let tmp: string;
 let server: RunningServer;
@@ -36,7 +40,7 @@ const newComment = (body: string, start = 1) => ({ comment: { anchor: { time: { 
 
 describe("registration", () => {
   it("answers health and rejects unknown paths", async () => {
-    expect(await getJson("/api/health")).toMatchObject({ app: "frameback", version: "0.1.1" });
+    expect(await getJson("/api/health")).toMatchObject({ app: "frameback", version: pkgVersion });
     expect((await api("/api/nope")).status).toBe(404);
     expect((await api("/api/reviews/ghost")).status).toBe(404);
   });
@@ -101,7 +105,7 @@ describe("comments lifecycle", () => {
 
   it("creates a comment with a snapshot", async () => {
     const res = await api("/api/reviews/talk_v1/comments", { method: "POST", json: newComment("fix this", 3) });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     const c = (await res.json()) as Comment;
     id = c.id;
     expect(c).toMatchObject({ id: "c-0001", body: "fix this", priority: "should", snapshot: "snapshots/c-0001.jpg", agent: { status: "pending" } });
@@ -157,6 +161,35 @@ describe("comments lifecycle", () => {
     expect(review.video).toMatchObject({ duration: 12.5, fps: 30 });
     const again = await (await api("/api/reviews/talk_v1/video-info", { method: "POST", json: { duration: 99 } })).json();
     expect(again.video.duration).toBe(12.5);
+  });
+});
+
+describe("X-Frameback-Seq (BL-127)", () => {
+  it("orders the comment list, the bundle and the mutations on one scale", async () => {
+    const video = path.join(tmp, "seq_v1.mp4");
+    await fs.writeFile(video, Buffer.alloc(900, 3));
+    const { rid } = (await (await api("/api/reviews", { method: "POST", json: { video } })).json()) as ReviewSummary;
+    const base = `/api/reviews/${rid}`;
+    const seqOf = (r: Response) => Number(r.headers.get("X-Frameback-Seq"));
+    const before = await api(`${base}/comments`);
+    const created = await api(`${base}/comments`, { method: "POST", json: newComment("one") });
+    expect(created.status).toBe(201);
+    expect(seqOf(created)).toBe(seqOf(before) + 1);
+    const after = await api(`${base}/comments`);
+    expect(seqOf(after)).toBe(seqOf(created));
+    expect(after.headers.get("cache-control")).toBe("no-store");
+    expect((await getJson<ReviewBundle>(base)).lastSeq).toBe(seqOf(after));
+    const id = ((await created.json()) as Comment).id;
+    const writes = [
+      await api(`${base}/comments/${id}`, { method: "PATCH", json: { body: "two" } }),
+      await api(`${base}/comments/${id}/thread`, { method: "POST", json: { text: "more" } }),
+      await api(`${base}/comments/${id}/status`, { method: "POST", json: { status: "resolved_by_human" } }),
+      await api(`${base}/comments/${id}`, { method: "DELETE" }),
+      await api(`${base}/submit`, { method: "POST" }),
+      await api(`${base}/reopen`, { method: "POST" }),
+    ];
+    expect(writes.map((r) => r.status)).toEqual(writes.map(() => 200));
+    expect(writes.map(seqOf)).toEqual(writes.map((_, i) => seqOf(created) + 1 + i));
   });
 });
 

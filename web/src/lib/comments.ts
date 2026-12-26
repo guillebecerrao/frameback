@@ -1,4 +1,6 @@
 /** Pure helpers over comments: filtering, labels, counts. */
+import { awaitsAnswer, hasNewMessage, isOpenComment, isStale } from "@core/review-tally";
+export { isStale };
 import type { AgentStatus, Category, Comment, Priority, ReviewState } from "@core/schema";
 
 export const AGENT_LABEL: Record<AgentStatus, string> = {
@@ -29,14 +31,14 @@ export const FILTERS: { id: FilterId; label: string }[] = [
   { id: "to_verify", label: "To verify" },
 ];
 
-/** Human edited after the agent acted on an earlier revision. */
-export function isStale(c: Comment): boolean {
-  return c.agent.seenRevision != null && c.agent.seenRevision < c.human.revision;
-}
-
 /** Carried over from a previous version and still waiting for the human to verify or reopen it. */
 export function needsVerification(c: Comment): boolean {
   return c.carriedFrom != null && c.human.status === "open" && (c.agent.status === "applied" || c.agent.appliedIn != null);
+}
+
+/** BL-141: the human may say whether it is done: what was carried over, and what was asked and applied in this same version. */
+export function canVerify(c: Comment, state: ReviewState): boolean {
+  return needsVerification(c) || (state === "reviewing" && c.human.status === "open" && c.agent.status === "applied" && c.openedBy !== "agent" && !isStale(c));
 }
 
 /** Carried over from a previous version but the agent never applied it, so there is nothing to verify yet. */
@@ -66,25 +68,28 @@ export function isAlive(c: Comment): boolean {
   return c.human.status !== "deleted";
 }
 
-/** The agent asked something the human has not answered yet. */
+/**
+ * The agent asked something the human has not answered yet. Same rule as `isUnansweredQuestion` in core/store (BL-073):
+ * only `needs_info` or an explicit question (`asks: true`) counts; an informative agent reply never does.
+ */
 export function hasUnansweredQuestion(c: Comment): boolean {
-  const last = c.thread[c.thread.length - 1];
-  if (last?.author === "human") return false;
-  if (c.agent.status === "needs_info") return true;
-  return last?.author === "agent" && c.agent.status !== "applied" && c.agent.status !== "declined";
+  if (c.openedBy === "agent" && isResolved(c)) return false; // closed without an answer (BL-158)
+  return awaitsAnswer(c);
 }
 
-/** The agent asked, the human answered, and the agent has not picked it up yet. */
+/** The human answered, or wrote while the agent worked, and the agent has not picked it up yet. */
 export function isAnsweredWaiting(c: Comment): boolean {
-  return c.agent.status === "needs_info" && c.thread[c.thread.length - 1]?.author === "human";
+  return hasNewMessage(c) || (c.agent.status === "needs_info" || c.openedBy === "agent") && c.thread[c.thread.length - 1]?.author === "human";
 }
 
 const ACTION_STATUSES: AgentStatus[] = ["pending", "acknowledged", "in_progress", "needs_info"];
 
 export function matchesFilter(c: Comment, f: FilterId): boolean {
+  // BL-158: a message the agent opened is not work that it prepared or applied; only what is open in it counts
+  if (c.openedBy === "agent" && f !== "all") return isOpenComment(c) && f === (hasUnansweredQuestion(c) ? "needs_info" : "needs_action");
   switch (f) {
     case "all": return true;
-    case "needs_action": return ACTION_STATUSES.includes(c.agent.status) || isStale(c);
+    case "needs_action": return ACTION_STATUSES.includes(c.agent.status) || isStale(c) || hasNewMessage(c);
     case "prepared": return c.agent.status === "prepared";
     case "applied": return c.agent.status === "applied";
     case "needs_info": return hasUnansweredQuestion(c) && c.agent.status === "needs_info";
@@ -98,12 +103,24 @@ export function filterCounts(comments: Comment[]): Record<FilterId, number> {
   return out;
 }
 
+/** BL-080: a general comment about the whole video (anchor `scope: "video"`: no time, no target, no timeline marker). */
+export function isGeneral(c: Comment): boolean {
+  return c.anchor.scope === "video";
+}
+
+/** General comments (whole video) are pinned first; comments anchored only to the script (no time) sort after all timed ones. */
 export function sortByTime(comments: Comment[]): Comment[] {
-  return [...comments].sort((a, b) => a.anchor.time.start - b.anchor.time.start || a.id.localeCompare(b.id));
+  const key = (c: Comment) => (isGeneral(c) ? Number.NEGATIVE_INFINITY : c.anchor.time?.start ?? Number.POSITIVE_INFINITY);
+  return [...comments].sort((a, b) => key(a) - key(b) || a.id.localeCompare(b.id));
+}
+
+/** Start time of a comment's anchor; 0 when it is anchored only to the script (no time). */
+export function anchorStart(c: Comment): number {
+  return c.anchor.time?.start ?? 0;
 }
 
 export function spanOf(c: Comment): { start: number; end: number } {
-  const { start, end } = c.anchor.time;
+  const { start, end } = c.anchor.time ?? { start: 0, end: null };
   return { start, end: end != null && end > start ? end : start };
 }
 

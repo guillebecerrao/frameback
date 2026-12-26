@@ -52,6 +52,10 @@ npm run build
 npm run smoke            # end-to-end, no browser
 ```
 
+Browser regressions that need a real engine live in `scripts/browser-*.mjs`. They are not part of `npm test` and need
+Playwright installed in a throwaway folder (see the header of each script), e.g.
+`PLAYWRIGHT_DIR=/tmp/fb-pw node scripts/browser-request-sheet.mjs`.
+
 Add tests for behavior changes (vitest, next to the code as `*.test.ts`). Keep commits focused, with messages in the
 imperative ("Add range export"). If you change the protocol or the CLI, update `docs/` and `CHANGELOG.md`.
 

@@ -12,6 +12,17 @@ node dist/cli/index.js open examples/demo/edit/final_demo_v1.mp4
 
 The generated files live in `examples/demo/` and are git-ignored.
 
+## Projects root (`make-projects-demo.mjs`)
+
+A synthetic projects root for the project navigation (EP-006): a project with the folder template (`proyecto.json`,
+`raw/`, `contexto/`, `entregas/`, `final/`, `edit/`), one with the manifest alias and a custom layout, a legacy project
+with a chaotic `edit/` pool, invalid manifests and badly named files ("Sin clasificar"). Copied from the test fixtures
+in `src/core/__fixtures__/projects/root`; with ffmpeg the empty placeholders become tiny test-pattern media.
+
+```sh
+npm run demo:projects              # -> examples/projects-demo/ (git-ignored); --force regenerates, --no-media skips ffmpeg
+```
+
 ## Scripted agent (`fake-agent.mjs`)
 
 A stand-in for an editing agent. It uses the same CLI a real agent would, so it is a compact reference for the

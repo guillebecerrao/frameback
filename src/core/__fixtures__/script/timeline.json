@@ -1,0 +1,600 @@
+{
+  "schemaVersion": 1,
+  "video": "final_v2.mp4",
+  "duration": 40,
+  "origin": "sidecar",
+  "tracks": [
+    {
+      "id": "cuts",
+      "label": "Cuts",
+      "kind": "segments",
+      "items": [
+        {
+          "id": "range:0",
+          "type": "range",
+          "start": 0,
+          "end": 6.4,
+          "label": "HOOK · cam_a 10.00–16.40",
+          "source": {
+            "name": "cam_a",
+            "start": 10.0,
+            "end": 16.4
+          },
+          "meta": {
+            "beat": "HOOK",
+            "punch": []
+          }
+        },
+        {
+          "id": "range:1",
+          "type": "range",
+          "start": 6.4,
+          "end": 20.0,
+          "label": "PROBLEM · cam_a 30.00–43.60",
+          "source": {
+            "name": "cam_a",
+            "start": 30.0,
+            "end": 43.6
+          },
+          "meta": {
+            "beat": "PROBLEM",
+            "punch": []
+          }
+        },
+        {
+          "id": "range:2",
+          "type": "range",
+          "start": 20.0,
+          "end": 30.0,
+          "label": "SOLUTION · cam_b 5.00–15.00",
+          "source": {
+            "name": "cam_b",
+            "start": 5.0,
+            "end": 15.0
+          },
+          "meta": {
+            "beat": "SOLUTION",
+            "punch": []
+          }
+        },
+        {
+          "id": "range:3",
+          "type": "range",
+          "start": 30.0,
+          "end": 34.0,
+          "label": "PROBLEM · cam_a 60.00–64.00",
+          "source": {
+            "name": "cam_a",
+            "start": 60.0,
+            "end": 64.0
+          },
+          "meta": {
+            "beat": "PROBLEM",
+            "punch": []
+          }
+        },
+        {
+          "id": "range:4",
+          "type": "range",
+          "start": 34.0,
+          "end": 40.0,
+          "label": "CTA · cam_a 80.00–86.00",
+          "source": {
+            "name": "cam_a",
+            "start": 80.0,
+            "end": 86.0
+          },
+          "meta": {
+            "beat": "CTA",
+            "punch": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion",
+      "label": "Motion",
+      "kind": "segments",
+      "items": [
+        {
+          "id": "punch:0",
+          "type": "punch",
+          "start": 8,
+          "end": 10,
+          "label": "punch-in · range:1",
+          "meta": {
+            "range": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "broll",
+      "label": "B-roll",
+      "kind": "segments",
+      "items": [
+        {
+          "id": "broll:0",
+          "type": "broll",
+          "start": 22,
+          "end": 25,
+          "label": "broll_city 2s",
+          "source": {
+            "name": "broll_city",
+            "start": 2,
+            "end": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "words",
+      "label": "Words",
+      "kind": "segments",
+      "items": [
+        {
+          "id": "word:0",
+          "type": "word",
+          "start": 0.2,
+          "end": 0.886,
+          "label": "Every"
+        },
+        {
+          "id": "word:1",
+          "type": "word",
+          "start": 1.057,
+          "end": 1.743,
+          "label": "review"
+        },
+        {
+          "id": "word:2",
+          "type": "word",
+          "start": 1.914,
+          "end": 2.6,
+          "label": "round"
+        },
+        {
+          "id": "word:3",
+          "type": "word",
+          "start": 2.771,
+          "end": 3.457,
+          "label": "costs"
+        },
+        {
+          "id": "word:4",
+          "type": "word",
+          "start": 3.629,
+          "end": 4.315,
+          "label": "you"
+        },
+        {
+          "id": "word:5",
+          "type": "word",
+          "start": 4.486,
+          "end": 5.172,
+          "label": "a"
+        },
+        {
+          "id": "word:6",
+          "type": "word",
+          "start": 5.343,
+          "end": 6.029,
+          "label": "day."
+        },
+        {
+          "id": "word:7",
+          "type": "word",
+          "start": 6.6,
+          "end": 7.187,
+          "label": "The"
+        },
+        {
+          "id": "word:8",
+          "type": "word",
+          "start": 7.333,
+          "end": 7.92,
+          "label": "agent"
+        },
+        {
+          "id": "word:9",
+          "type": "word",
+          "start": 8.067,
+          "end": 8.654,
+          "label": "cannot"
+        },
+        {
+          "id": "word:10",
+          "type": "word",
+          "start": 8.8,
+          "end": 9.387,
+          "label": "see"
+        },
+        {
+          "id": "word:11",
+          "type": "word",
+          "start": 9.533,
+          "end": 10.12,
+          "label": "what"
+        },
+        {
+          "id": "word:12",
+          "type": "word",
+          "start": 10.267,
+          "end": 10.854,
+          "label": "you"
+        },
+        {
+          "id": "word:13",
+          "type": "word",
+          "start": 11.0,
+          "end": 11.587,
+          "label": "see"
+        },
+        {
+          "id": "word:14",
+          "type": "word",
+          "start": 11.733,
+          "end": 12.32,
+          "label": "so"
+        },
+        {
+          "id": "word:15",
+          "type": "word",
+          "start": 12.467,
+          "end": 13.054,
+          "label": "feedback"
+        },
+        {
+          "id": "word:16",
+          "type": "word",
+          "start": 13.2,
+          "end": 13.787,
+          "label": "turns"
+        },
+        {
+          "id": "word:17",
+          "type": "word",
+          "start": 13.933,
+          "end": 14.52,
+          "label": "into"
+        },
+        {
+          "id": "word:18",
+          "type": "word",
+          "start": 14.667,
+          "end": 15.254,
+          "label": "long"
+        },
+        {
+          "id": "word:19",
+          "type": "word",
+          "start": 15.4,
+          "end": 15.987,
+          "label": "paragraphs"
+        },
+        {
+          "id": "word:20",
+          "type": "word",
+          "start": 16.133,
+          "end": 16.72,
+          "label": "full"
+        },
+        {
+          "id": "word:21",
+          "type": "word",
+          "start": 16.867,
+          "end": 17.454,
+          "label": "of"
+        },
+        {
+          "id": "word:22",
+          "type": "word",
+          "start": 17.6,
+          "end": 18.187,
+          "label": "timestamps"
+        },
+        {
+          "id": "word:23",
+          "type": "word",
+          "start": 18.333,
+          "end": 18.92,
+          "label": "and"
+        },
+        {
+          "id": "word:24",
+          "type": "word",
+          "start": 19.067,
+          "end": 19.654,
+          "label": "guesses."
+        },
+        {
+          "id": "word:25",
+          "type": "word",
+          "start": 20.2,
+          "end": 20.68,
+          "label": "Click"
+        },
+        {
+          "id": "word:26",
+          "type": "word",
+          "start": 20.8,
+          "end": 21.28,
+          "label": "the"
+        },
+        {
+          "id": "word:27",
+          "type": "word",
+          "start": 21.4,
+          "end": 21.88,
+          "label": "frame"
+        },
+        {
+          "id": "word:28",
+          "type": "word",
+          "start": 22.0,
+          "end": 22.48,
+          "label": "draw"
+        },
+        {
+          "id": "word:29",
+          "type": "word",
+          "start": 22.6,
+          "end": 23.08,
+          "label": "a"
+        },
+        {
+          "id": "word:30",
+          "type": "word",
+          "start": 23.2,
+          "end": 23.68,
+          "label": "box"
+        },
+        {
+          "id": "word:31",
+          "type": "word",
+          "start": 23.8,
+          "end": 24.28,
+          "label": "and"
+        },
+        {
+          "id": "word:32",
+          "type": "word",
+          "start": 24.4,
+          "end": 24.88,
+          "label": "the"
+        },
+        {
+          "id": "word:33",
+          "type": "word",
+          "start": 25.0,
+          "end": 25.48,
+          "label": "agent"
+        },
+        {
+          "id": "word:34",
+          "type": "word",
+          "start": 25.6,
+          "end": 26.08,
+          "label": "gets"
+        },
+        {
+          "id": "word:35",
+          "type": "word",
+          "start": 26.2,
+          "end": 26.68,
+          "label": "the"
+        },
+        {
+          "id": "word:36",
+          "type": "word",
+          "start": 26.8,
+          "end": 27.28,
+          "label": "exact"
+        },
+        {
+          "id": "word:37",
+          "type": "word",
+          "start": 27.4,
+          "end": 27.88,
+          "label": "moment"
+        },
+        {
+          "id": "word:38",
+          "type": "word",
+          "start": 28.0,
+          "end": 28.48,
+          "label": "and"
+        },
+        {
+          "id": "word:39",
+          "type": "word",
+          "start": 28.6,
+          "end": 29.08,
+          "label": "the"
+        },
+        {
+          "id": "word:40",
+          "type": "word",
+          "start": 29.2,
+          "end": 29.68,
+          "label": "region."
+        },
+        {
+          "id": "word:41",
+          "type": "word",
+          "start": 30.2,
+          "end": 30.36,
+          "label": "The"
+        },
+        {
+          "id": "word:42",
+          "type": "word",
+          "start": 30.4,
+          "end": 30.56,
+          "label": "agent"
+        },
+        {
+          "id": "word:43",
+          "type": "word",
+          "start": 30.6,
+          "end": 30.76,
+          "label": "cannot"
+        },
+        {
+          "id": "word:44",
+          "type": "word",
+          "start": 30.8,
+          "end": 30.96,
+          "label": "see"
+        },
+        {
+          "id": "word:45",
+          "type": "word",
+          "start": 31.0,
+          "end": 31.16,
+          "label": "what"
+        },
+        {
+          "id": "word:46",
+          "type": "word",
+          "start": 31.2,
+          "end": 31.36,
+          "label": "you"
+        },
+        {
+          "id": "word:47",
+          "type": "word",
+          "start": 31.4,
+          "end": 31.56,
+          "label": "see"
+        },
+        {
+          "id": "word:48",
+          "type": "word",
+          "start": 31.6,
+          "end": 31.76,
+          "label": "so"
+        },
+        {
+          "id": "word:49",
+          "type": "word",
+          "start": 31.8,
+          "end": 31.96,
+          "label": "feedback"
+        },
+        {
+          "id": "word:50",
+          "type": "word",
+          "start": 32.0,
+          "end": 32.16,
+          "label": "turns"
+        },
+        {
+          "id": "word:51",
+          "type": "word",
+          "start": 32.2,
+          "end": 32.36,
+          "label": "into"
+        },
+        {
+          "id": "word:52",
+          "type": "word",
+          "start": 32.4,
+          "end": 32.56,
+          "label": "long"
+        },
+        {
+          "id": "word:53",
+          "type": "word",
+          "start": 32.6,
+          "end": 32.76,
+          "label": "paragraphs"
+        },
+        {
+          "id": "word:54",
+          "type": "word",
+          "start": 32.8,
+          "end": 32.96,
+          "label": "full"
+        },
+        {
+          "id": "word:55",
+          "type": "word",
+          "start": 33.0,
+          "end": 33.16,
+          "label": "of"
+        },
+        {
+          "id": "word:56",
+          "type": "word",
+          "start": 33.2,
+          "end": 33.36,
+          "label": "timestamps"
+        },
+        {
+          "id": "word:57",
+          "type": "word",
+          "start": 33.4,
+          "end": 33.56,
+          "label": "and"
+        },
+        {
+          "id": "word:58",
+          "type": "word",
+          "start": 33.6,
+          "end": 33.76,
+          "label": "guesses."
+        },
+        {
+          "id": "word:59",
+          "type": "word",
+          "start": 34.2,
+          "end": 34.84,
+          "label": "Try"
+        },
+        {
+          "id": "word:60",
+          "type": "word",
+          "start": 35.0,
+          "end": 35.64,
+          "label": "it"
+        },
+        {
+          "id": "word:61",
+          "type": "word",
+          "start": 35.8,
+          "end": 36.44,
+          "label": "on"
+        },
+        {
+          "id": "word:62",
+          "type": "word",
+          "start": 36.6,
+          "end": 37.24,
+          "label": "your"
+        },
+        {
+          "id": "word:63",
+          "type": "word",
+          "start": 37.4,
+          "end": 38.04,
+          "label": "next"
+        },
+        {
+          "id": "word:64",
+          "type": "word",
+          "start": 38.2,
+          "end": 38.84,
+          "label": "cut"
+        },
+        {
+          "id": "word:65",
+          "type": "word",
+          "start": 39.0,
+          "end": 39.64,
+          "label": "today."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.script",
+  "scriptId": "demo-video",
+  "version": 1,
+  "source": "inferred",
+  "producer": {
+    "name": "example-producer",
+    "version": null
+  },
+  "createdAt": "2026-11-21T12:00:00.000Z",
+  "video": {
+    "file": "final_v1.mp4",
+    "duration": 40,
+    "hash": null
+  },
+  "title": "Why reviews take three rounds",
+  "summary": null,
+  "sections": [
+    {
+      "id": "s-hook",
+      "title": "Hook",
+      "purpose": null,
+      "ranges": null,
+      "beats": [
+        "HOOK"
+      ],
+      "text": null,
+      "omitted": false
+    },
+    {
+      "id": "s-problem",
+      "title": "Problem",
+      "purpose": null,
+      "ranges": null,
+      "beats": [
+        "PROBLEM"
+      ],
+      "text": null,
+      "omitted": false
+    },
+    {
+      "id": "s-solution",
+      "title": "Solution",
+      "purpose": null,
+      "ranges": null,
+      "beats": [
+        "SOLUTION"
+      ],
+      "text": null,
+      "omitted": false
+    },
+    {
+      "id": "s-cta",
+      "title": "Call to action",
+      "purpose": null,
+      "ranges": null,
+      "beats": [
+        "CTA"
+      ],
+      "text": null,
+      "omitted": false
+    },
+    {
+      "id": "s-outro",
+      "title": "Outro",
+      "purpose": null,
+      "ranges": null,
+      "beats": [
+        "OUTRO"
+      ],
+      "text": null,
+      "omitted": false
+    }
+  ],
+  "guidelines": [],
+  "decisions": [],
+  "animations": [],
+  "directions": []
+}

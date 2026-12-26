@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.project",
+  "name": "ia_entrevista-calle",
+  "created": "2026-11-20",
+  "pieces": [
+    { "id": "reel", "platforms": ["instagram", "tiktok"] },
+    { "id": "reel-2-backstage", "platforms": ["instagram"] },
+    { "id": "yt", "platforms": ["youtube"] }
+  ],
+  "finals": {
+    "reel": {
+      "video": {
+        "file": "final/ia_entrevista-calle_reel_final.mp4",
+        "from": "entregas/anteriores/ia_entrevista-calle_reel_v06.mp4",
+        "at": "2026-11-21T18:30:00.000Z"
+      }
+    }
+  }
+}

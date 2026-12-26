@@ -13,6 +13,15 @@ export function frameCenter(n: number, fps: number): number {
   return (n + 0.5) / fps;
 }
 
+/**
+ * The last instant of the frame that contains `t`. A playhead may be reported as the frame's start (the decoder's
+ * presentation time, `requestVideoFrameCallback` mediaTime) or as its center (a frame-snapped seek, `currentTime`):
+ * both give the same value here, so "what starts inside the frame on screen" does not depend on who wrote last.
+ */
+export function frameEndTime(t: number, fps: number): number {
+  return (frameIndex(t, fps) + 1) / fps - 1e-6;
+}
+
 /** Time of the frame `delta` frames away from the one containing `t`, clamped to the video. */
 export function stepFrames(t: number, delta: number, fps: number, duration: number): number {
   const lastFrame = Math.max(0, Math.ceil(duration * fps - EPS) - 1);

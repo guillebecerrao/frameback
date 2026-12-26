@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0003",
+  "createdAt": "2026-11-22T10:12:00.000Z",
+  "updatedAt": "2026-11-22T10:12:00.000Z",
+  "anchor": {
+    "scope": "video"
+  },
+  "category": "color",
+  "action": "change",
+  "priority": "nit",
+  "body": "All of them feel a bit dark on the phone.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "applied",
+    "plan": null,
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": 1,
+    "updatedAt": "2026-11-22T10:50:00.000Z"
+  },
+  "thread": [],
+  "carriedFrom": null
+}

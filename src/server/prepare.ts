@@ -11,8 +11,16 @@ import {
   resolveTimeline,
   reviewDirForVideo,
   readReview,
+  readTimeline,
+  resolveScript,
+  fingerprintVideo,
+  findPreviousReviewByName,
+  findPreviousReviewBySeries,
+  completeTracks,
   reviewExists,
+  sidecarsStatus,
   type Review,
+  type Timeline,
 } from "../core/index.js";
 
 export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as const;
@@ -20,12 +28,21 @@ export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as con
 export interface PrepareOptions {
   timelinePath?: string;
   edlPath?: string;
+  /** explicit script sidecar (`--script`): also re-freezes the script of an existing review */
+  scriptPath?: string;
+  /** `--no-script`: do not look for or freeze a script */
+  noScript?: boolean;
   /** carry comments over from the previous version when this review is new (default true) */
   carry?: boolean;
   /** accept a video that changed since it was opened for review (`frameback open --force`) */
   force?: boolean;
   /** review dir to carry from (e.g. the review whose `nextVideo` is this video); default: auto-detected */
   carryFrom?: string;
+  /**
+   * BL-169: the "video" is a round folder. Its facts and a timeline come from the manifest; the sidecars beside it are
+   * the ones a video of the same name would have, and they win
+   */
+  round?: { duration: number; fps: number; width: number; height: number; manifest: string; timeline: Timeline };
 }
 
 export interface PreparedReview {
@@ -96,18 +113,24 @@ async function findPreviousReviewDir(dir: string, video: string): Promise<string
       /* unreadable review: ignore */
     }
   }
+  // BL-169: a round follows videos and rounds alike, and a video follows the round that came before it
+  const bySeries = await findPreviousReviewBySeries(video);
+  if (bySeries && (video.endsWith(".round") || (await readReview(bySeries).then((r) => r.video.file.endsWith(".round"), () => false)))) return bySeries;
+  if (video.endsWith(".round")) return null;
   const version = splitVersion(me);
-  if (!version) return null;
+  if (!version) return findPreviousReviewByName(video);
   for (let n = version.n - 1; n >= 0; n--) {
     const candidate = path.join(reviewsRoot, n === 0 ? version.base : `${version.base}_v${n}`);
     if (await reviewExists(candidate)) return candidate;
   }
-  return null;
+  // BL-074: the previous version may have been archived (entregas/<piece>/anteriores/) with its review dir
+  return findPreviousReviewByName(video);
 }
 
 export async function prepareReview(videoPath: string, opts: PrepareOptions = {}): Promise<PreparedReview> {
-  const video = await assertVideoFile(videoPath);
-  const probed = await probeVideo(video);
+  const round = opts.round;
+  const video = round ? path.resolve(videoPath) : await assertVideoFile(videoPath);
+  const probed = round ? { duration: round.duration, fps: round.fps, width: round.width, height: round.height } : await probeVideo(video);
   const videoInfo = probed ?? undefined;
   const extra: string[] = [];
   if (!probed && (await findBinary("ffprobe"))) {
@@ -117,12 +140,41 @@ export async function prepareReview(videoPath: string, opts: PrepareOptions = {}
   const explicitTimeline = Boolean(opts.timelinePath || opts.edlPath);
   // an explicit --edl/--timeline always wins (and re-freezes the timeline of an existing review);
   // otherwise the timeline is auto-detected when the review is created only
-  const timeline =
-    existing && !explicitTimeline
+  // BL-169: a round review that still shows the manifest's timeline takes the sidecars that have arrived since
+  const before = existing && round ? await readReview(reviewDirForVideo(video)).catch(() => null) : null;
+  const fromManifestOnly = before?.timeline?.origin === "round";
+  let timeline =
+    existing && !explicitTimeline && !fromManifestOnly
       ? null
       : await resolveTimeline(video, { timelinePath: opts.timelinePath, edlPath: opts.edlPath, videoDuration: videoInfo?.duration });
+  if (round && (!existing || fromManifestOnly)) {
+    timeline = timeline
+      ? { ...timeline, timeline: completeTracks(timeline.timeline, round.timeline) }
+      : { timeline: round.timeline, origin: "round", sourceFile: round.manifest };
+  }
 
-  const { dir, review, created } = await openReview(video, { videoInfo, timeline, refreshTimeline: explicitTimeline });
+  // script: explicit --script always (re-)freezes; otherwise only when the review is created
+  const explicitScript = Boolean(opts.scriptPath) && !opts.noScript;
+  let script: Awaited<ReturnType<typeof resolveScript>> = { frozen: null, warnings: [] };
+  const lateScript = fromManifestOnly && !before?.script;
+  if (!opts.noScript && (!existing || explicitScript || lateScript)) {
+    const timelineForScript = timeline?.timeline ?? (existing ? await readTimeline(reviewDirForVideo(video)).catch(() => null) : null);
+    const hash = (await fingerprintVideo(video).catch(() => null))?.hash ?? null;
+    script = await resolveScript(video, {
+      scriptPath: opts.scriptPath,
+      timeline: timelineForScript,
+      videoDuration: videoInfo?.duration ?? null,
+      videoHash: hash,
+    });
+  }
+
+  const { dir, review, created } = await openReview(video, {
+    videoInfo,
+    timeline,
+    refreshTimeline: explicitTimeline || fromManifestOnly,
+    script: script.frozen,
+    refreshScript: explicitScript || (lateScript && !!script.frozen),
+  });
   let current = review;
   const warnings: string[] = [];
   if (!created) {
@@ -138,6 +190,15 @@ export async function prepareReview(videoPath: string, opts: PrepareOptions = {}
       warnings.push(`${path.basename(video)} changed since it was opened; re-adopted the current file (--force). Existing comments may not match the new cut.`);
     }
   }
+  if (!created && !explicitTimeline && !explicitScript) {
+    // BL-119: sidecars written (or rewritten) after the review was created are not frozen by a plain `open`
+    const late = await sidecarsStatus(dir).catch(() => null);
+    for (const sc of late ? [late.timeline, late.script] : []) {
+      if (sc.state === "new" || sc.state === "changed") {
+        warnings.push(`${sc.file} is ${sc.state === "new" ? "new" : "newer"} than what this review froze: load it from the Script panel ("Load it"), which keeps the comments' anchors`);
+      }
+    }
+  }
   let carried = 0;
   if (created && opts.carry !== false) {
     const previousDir =
@@ -147,5 +208,5 @@ export async function prepareReview(videoPath: string, opts: PrepareOptions = {}
       current = await readReview(dir); // carryComments records `previous`
     }
   }
-  return { dir, review: current, created, carried, warnings: [...(current.timeline?.warnings ?? []), ...extra, ...warnings] };
+  return { dir, review: current, created, carried, warnings: [...(current.timeline?.warnings ?? []), ...script.warnings, ...extra, ...warnings] };
 }

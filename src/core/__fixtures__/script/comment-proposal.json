@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0009",
+  "createdAt": "2026-11-09T03:00:00.000Z",
+  "updatedAt": "2026-11-09T03:00:00.000Z",
+  "anchor": {
+    "time": {
+      "start": 0,
+      "end": 6.4
+    },
+    "target": {
+      "kind": "text",
+      "id": "s-hook",
+      "field": "text",
+      "quote": "costs you a day",
+      "offsets": {
+        "start": 19,
+        "end": 34
+      },
+      "label": "Hook",
+      "scriptVersion": 2
+    }
+  },
+  "category": "other",
+  "action": "change",
+  "priority": "should",
+  "body": "Make the hook sharper.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1,
+    "acceptedProposal": {
+      "revision": 1,
+      "at": "2026-11-22T10:05:00.000Z"
+    }
+  },
+  "agent": {
+    "status": "prepared",
+    "plan": "Rewrite the hook line in v3",
+    "reply": "Proposal attached.",
+    "appliedIn": null,
+    "seenRevision": 1,
+    "updatedAt": "2026-11-22T10:00:00.000Z",
+    "proposal": {
+      "revision": 1,
+      "target": {
+        "kind": "text",
+        "id": "s-hook",
+        "field": "text",
+        "quote": "costs you a day",
+        "offsets": {
+          "start": 19,
+          "end": 34
+        },
+        "label": "Hook",
+        "scriptVersion": 2
+      },
+      "before": "Every review round costs you a day.",
+      "after": "Every extra review round burns a full day.",
+      "at": "2026-11-22T10:00:00.000Z"
+    }
+  },
+  "thread": [],
+  "carriedFrom": null
+}

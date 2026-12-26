@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "ia_charla_reel-1-hook_cover-9x16_v02",
+  "video": {
+    "file": "../../ia_charla_reel-1-hook_cover-9x16_a_v02.jpg",
+    "fingerprint": {
+      "size": 313,
+      "mtimeMs": 1795000000000,
+      "hash": "3e7deef7c639db5e9072948fab13f0e640fc01e3"
+    },
+    "duration": null,
+    "fps": null,
+    "width": 90,
+    "height": 160
+  },
+  "subject": {
+    "kind": "image-set",
+    "artifact": "cover-9x16",
+    "variants": [
+      {
+        "id": "a",
+        "file": "../../ia_charla_reel-1-hook_cover-9x16_a_v02.jpg",
+        "fingerprint": {
+          "size": 313,
+          "mtimeMs": 1795000000000,
+          "hash": "3e7deef7c639db5e9072948fab13f0e640fc01e3"
+        },
+        "width": 90,
+        "height": 160
+      },
+      {
+        "id": "b",
+        "file": "../../ia_charla_reel-1-hook_cover-9x16_b_v02.jpg",
+        "fingerprint": {
+          "size": 313,
+          "mtimeMs": 1795000000000,
+          "hash": "eaf06072815196fa1ba2897bc65c20e4f7a66400"
+        },
+        "width": 90,
+        "height": 160
+      },
+      {
+        "id": "c",
+        "file": "../../ia_charla_reel-1-hook_cover-9x16_c_v02.png",
+        "fingerprint": {
+          "size": 395,
+          "mtimeMs": 1795000000000,
+          "hash": "d05864d6879a16a99da588a2c7ac4b43834fe2eb"
+        },
+        "width": 90,
+        "height": 160
+      },
+      {
+        "id": "d",
+        "file": "../../ia_charla_reel-1-hook_cover-9x16_d_v02.jpg",
+        "fingerprint": null,
+        "width": null,
+        "height": null
+      }
+    ]
+  },
+  "choice": null,
+  "timeline": null,
+  "script": null,
+  "state": "reviewing",
+  "round": 1,
+  "previous": "ia_charla_reel-1-hook_cover-9x16_v01",
+  "nextVideo": null,
+  "createdAt": "2026-11-22T11:00:00.000Z",
+  "submittedAt": null,
+  "updatedAt": "2026-11-22T11:00:00.000Z"
+}

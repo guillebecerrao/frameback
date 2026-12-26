@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0002",
+  "createdAt": "2026-11-22T11:05:00.000Z",
+  "updatedAt": "2026-11-22T11:05:00.000Z",
+  "anchor": {
+    "target": {
+      "kind": "image",
+      "id": "cover-9x16",
+      "variant": "c",
+      "label": "Cover 9:16 · C"
+    },
+    "region": {
+      "shape": "point",
+      "x": 0.5,
+      "y": 0.3
+    }
+  },
+  "category": "framing",
+  "action": "change",
+  "priority": "should",
+  "body": "Face too close to the top edge.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "pending",
+    "plan": null,
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": null,
+    "updatedAt": null
+  },
+  "thread": [],
+  "carriedFrom": null,
+  "request": null
+}

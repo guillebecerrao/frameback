@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0002",
+  "createdAt": "2026-11-22T10:10:00.000Z",
+  "updatedAt": "2026-11-22T10:10:00.000Z",
+  "anchor": {
+    "target": {
+      "kind": "image",
+      "id": "cover-9x16",
+      "variant": "b",
+      "label": "Cover 9:16 · B"
+    }
+  },
+  "category": "other",
+  "action": "add",
+  "priority": "should",
+  "body": "I like B. Give me 3 more along this line, with a warmer background.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "applied",
+    "plan": null,
+    "reply": "v02 has a, b and c based on B; d did not render.",
+    "appliedIn": "ia_charla_reel-1-hook_cover-9x16_v02",
+    "seenRevision": 1,
+    "updatedAt": "2026-11-22T10:50:00.000Z"
+  },
+  "thread": [],
+  "carriedFrom": null,
+  "request": {
+    "kind": "variants",
+    "count": 3,
+    "basedOn": "b"
+  }
+}

@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CATEGORIES, PRIORITIES, type Category, type Comment, type CommentPatch, type HumanStatus, type Priority, type ReviewState } from "@core/schema";
+import { CATEGORIES, PRIORITIES, type Attachment, type Category, type Comment, type CommentPatch, type HumanStatus, type Priority, type ReviewState, type Script } from "@core/schema";
 import { snapshotUrl } from "../api/client";
 import {
-  AGENT_LABEL, CATEGORY_ICON, FILTERS, PRIORITY_LABEL, canEdit, filterCounts, hasUnansweredQuestion, isAnsweredWaiting, isCarriedOpen, isStale, matchesFilter,
-  needsVerification, sortByTime, partitionResolved, firstLine, isResolved, type FilterId,
+  AGENT_LABEL, CATEGORY_ICON, FILTERS, PRIORITY_LABEL, canEdit, canVerify, filterCounts, hasUnansweredQuestion, isAnsweredWaiting, isCarriedOpen, isStale, matchesFilter,
+  needsVerification, sortByTime, partitionResolved, firstLine, isResolved, isGeneral, type FilterId,
 } from "../lib/comments";
 import { formatSpan, formatTimecode } from "../lib/time";
+import { targetChipText, targetKindLabel } from "../lib/anchor";
+import { requestText } from "../lib/coverReview";
 import { CheckIcon, EditIcon, RegionIcon, TrashIcon } from "./icons";
 import { Modal } from "./Modal";
+import { ProposalView } from "./ProposalView";
+import { canAcceptInState, isCurrentProposal } from "../lib/script-proposals";
+import { findAttachment, hidesBody, isAgentOpened, type AttachmentAddress } from "../lib/attachments";
+import { answeredPath, attachmentGroup } from "../lib/audioOptions";
+import { AboutChip, AttachmentViewer, ThreadAttachments, type ViewerTarget } from "./Attachments";
 
 interface PanelProps {
   rid: string;
@@ -24,8 +31,24 @@ interface PanelProps {
   onPatch: (id: string, patch: CommentPatch) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onStatus: (id: string, status: HumanStatus) => Promise<void>;
-  onReply: (id: string, text: string) => Promise<void>;
+  /** `about` (BL-089): the attachment of this thread the reply is about */
+  onReply: (id: string, text: string, about?: { path: string }) => Promise<void>;
+  /** inside the mobile sheet: the tab already names and counts the panel, so no title and no side border */
+  embedded?: boolean;
+  /** BL-041: the producer script under review (null = none / auto-script): decides whether a proposal is current */
+  script?: Script | null;
+  /** BL-041: accept an agent's script change proposal */
+  onAcceptProposal?: (id: string, revision: number) => Promise<void>;
+  /** BL-080: start a general comment about the whole video (shown only while the review accepts comments) */
+  onGeneralComment?: () => void;
+  /** BL-060: what to show when there are no comments, for reviews that are not about a video (the post text) */
+  emptyHint?: ReactNode;
+  /** EP-004 (BL-059): what a general comment is about ("Whole video" by default, "Whole set" in a covers review) */
+  generalLabel?: string;
 }
+
+/** The place of a comment without time: the variant of a cover (EP-004), else the script. */
+const placeLabel = (c: Comment) => (c.anchor.target?.kind === "image" ? (c.anchor.target.variant ?? "").toUpperCase() || "Image" : "Script");
 
 export function CommentsPanel(p: PanelProps) {
   const [filter, setFilter] = useState<FilterId>("all");
@@ -57,9 +80,18 @@ export function CommentsPanel(p: PanelProps) {
 
 
   return (
-    <aside className="panel" aria-label="Comments">
+    <aside className={`panel${p.embedded ? " embedded" : ""}`} aria-label="Comments">
       <header className="panel-head">
-        <h2>{p.comments.length === 1 ? "Comment" : "Comments"} <span className="count">{p.comments.length}</span></h2>
+        {(!p.embedded || (p.onGeneralComment && canEdit(p.state))) && (
+          <div className="panel-title">
+            {!p.embedded && <h2>{p.comments.length === 1 ? "Comment" : "Comments"} <span className="count">{p.comments.length}</span></h2>}
+            {p.onGeneralComment && canEdit(p.state) && (
+              <button type="button" className="btn small general-btn" onClick={p.onGeneralComment} title="A comment about the whole video, not a moment (pace, tone, music, length…)" data-general-comment>
+                + General comment
+              </button>
+            )}
+          </div>
+        )}
         <div className="filters" role="tablist" aria-label="Filter comments">
           {FILTERS.filter((f) => f.id === "all" || counts[f.id] > 0 || filter === f.id).map((f) => (
             <button key={f.id} role="tab" aria-selected={filter === f.id} className={filter === f.id ? "on" : ""} onClick={() => setFilter(f.id)}>
@@ -76,7 +108,7 @@ export function CommentsPanel(p: PanelProps) {
       </header>
       <div className="panel-body" ref={listRef}>
         {p.composer}
-        {p.comments.length === 0 && p.draftId == null && <EmptyState />}
+        {p.comments.length === 0 && p.draftId == null && (p.emptyHint ?? <EmptyState />)}
         {p.comments.length > 0 && shown.length === 0 && <p className="empty-filter">Nothing matches this filter.</p>}
         {shown.map((c) => (
           <CommentCard key={c.id} comment={c} {...p} focused={c.id === p.focusId} />
@@ -103,7 +135,7 @@ export function CommentsPanel(p: PanelProps) {
                   onClick={() => { p.onFocus(c); setOpenRows((s) => new Set(s).add(c.id)); }}
                 >
                   <span className="mono rr-num">#{c.id.replace(/^c-0*/, "")}</span>
-                  <span className="mono rr-tc">{formatSpan(c.anchor.time.start, c.anchor.time.end, p.fps)}</span>
+                  <span className="mono rr-tc">{isGeneral(c) ? (p.generalLabel ? "All" : "Video") : c.anchor.time ? formatSpan(c.anchor.time.start, c.anchor.time.end, p.fps) : placeLabel(c)}</span>
                   <span className="rr-text">{firstLine(c.body)}</span>
                   <CheckIcon />
                 </button>
@@ -133,12 +165,14 @@ function EmptyState() {
     <div className="empty">
       <h3>Review the edit, frame by frame</h3>
       <ol>
-        <li>Scrub or play, then press <kbd>C</kbd> to comment at the playhead.</li>
-        <li>Press <kbd>I</kbd> / <kbd>O</kbd> or drag the timeline ruler to anchor a range.</li>
-        <li>Press <kbd>R</kbd> and drag on the video to point at something in the frame.</li>
-        <li>Click a cut, caption or word on the timeline to comment on that exact element.</li>
+        <li className="touch-only">Play or scrub, then tap <b>+ Comment here</b> to comment at that moment.</li>
+        <li className="touch-only">Tap the region button on the controls, then drag on the video to point at something in the frame.</li>
+        <li className="kb-only">Scrub or play, then press <kbd>C</kbd> to comment at the playhead.</li>
+        <li className="kb-only">Press <kbd>I</kbd> / <kbd>O</kbd> or drag the timeline ruler to anchor a range.</li>
+        <li className="kb-only">Press <kbd>R</kbd> and drag on the video to point at something in the frame.</li>
+        <li className="kb-only">Click a cut, caption or word on the timeline to comment on that exact element.</li>
       </ol>
-      <p>Every comment is saved the moment you send it, so your agent can start working while you keep reviewing. Press <kbd>?</kbd> for all shortcuts.</p>
+      <p>Every comment is saved the moment you send it, so your agent can start working while you keep reviewing.<span className="kb-only"> Press <kbd>?</kbd> for all shortcuts.</span></p>
     </div>
   );
 }
@@ -147,35 +181,63 @@ function EmptyState() {
 
 type CardProps = PanelProps & { comment: Comment; focused: boolean };
 
-function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, onDelete, onStatus, onReply }: CardProps) {
+function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, onDelete, onStatus, onReply, script, onAcceptProposal, generalLabel = "Whole video" }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [replying, setReplying] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const editable = canEdit(state);
+  /** BL-089: the attachment (or the compare grid of a message) open over the review */
+  const [viewing, setViewing] = useState<ViewerTarget | null>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const replyAbout = c.human.status === "deleted" ? null : (text: string, a: Attachment) => onReply(c.id, text, { path: a.path });
+  /** BL-125: an audio option lives in the thread, so "About B" goes to its row; the rest opens in the viewer */
+  const openAbout = (at: AttachmentAddress) => {
+    const a = c.thread[at.message]?.attachments?.[at.index];
+    if (!a || attachmentGroup(a) !== "audio") return setViewing(at);
+    const row = cardRef.current?.querySelector<HTMLElement>(`[data-audio-option="${at.message}/${at.index}"]`);
+    row?.scrollIntoView({ block: "nearest" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  };
+  const agentOpened = isAgentOpened(c);
+  const editable = canEdit(state) && !agentOpened;
   const stale = isStale(c);
-  const verify = needsVerification(c);
+  const verify = canVerify(c, state);
   const question = hasUnansweredQuestion(c);
   const answeredWaiting = isAnsweredWaiting(c);
   const carriedOpen = isCarriedOpen(c);
+  /** BL-158: a message of the agent is closed with one tap, in any state of the review; closed, it takes no reply that nobody would see */
+  const closed = agentOpened && isResolved(c);
   const done = c.human.status === "verified" || c.human.status === "resolved_by_human";
   const region = c.anchor.region;
+  const general = isGeneral(c);
 
   return (
     <article
+      ref={cardRef}
       data-comment={c.id}
-      className={`card st-${c.agent.status}${focused ? " focused" : ""}${question ? " ask" : ""}${done ? " done" : ""}`}
+      data-general={general ? "" : undefined}
+      className={`card st-${c.agent.status}${focused ? " focused" : ""}${question ? " ask" : ""}${done ? " done" : ""}${general ? " general" : ""}`}
     >
       <header className="card-head">
-        <button className="tc-link mono" onClick={() => onFocus(c)} title="Seek to this comment">
-          {formatSpan(c.anchor.time.start, c.anchor.time.end, fps)}
-        </button>
-        <span className="cat" title={c.category}><span aria-hidden>{CATEGORY_ICON[c.category]}</span>{c.category}</span>
-        {c.action && <span className="muted small">{c.action}</span>}
-        <span className={`prio pr-${c.priority}`}>{PRIORITY_LABEL[c.priority]}</span>
+        {agentOpened ? (
+          <span className="tc-link general-tag agent-opened" title="A message the agent opened itself (no comment of yours to answer)">
+            <PinIcon /> From the agent
+          </span>
+        ) : general ? (
+          <span className="tc-link general-tag" title={`General comment: about the ${generalLabel.toLowerCase()}, pinned at the top`}>
+            <PinIcon /> {generalLabel}
+          </span>
+        ) : (
+          <button className="tc-link mono" onClick={() => onFocus(c)} title={c.anchor.time ? "Seek to this comment" : c.anchor.target?.kind === "image" ? "Show on the cover" : "Show in the script"}>
+            {c.anchor.time ? formatSpan(c.anchor.time.start, c.anchor.time.end, fps) : placeLabel(c)}
+          </button>
+        )}
+        {!agentOpened && <span className="cat" title={c.category}><span aria-hidden>{CATEGORY_ICON[c.category]}</span>{c.category}</span>}
+        {!agentOpened && c.action && <span className="muted small">{c.action}</span>}
+        {!agentOpened && <span className={`prio pr-${c.priority}`}>{PRIORITY_LABEL[c.priority]}</span>}
         <span className="spacer" />
         {stale && <span className="badge stale" title="You edited this after the agent worked on it. The agent will re-plan.">STALE</span>}
-        <span className={`badge agent st-${c.agent.status}`}>{AGENT_LABEL[c.agent.status]}</span>
+        {!agentOpened && <span className={`badge agent st-${c.agent.status}`}>{AGENT_LABEL[c.agent.status]}</span>}
       </header>
 
       {editing ? (
@@ -184,12 +246,23 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
           onCancel={() => setEditing(false)}
           onSave={async (patch) => { await onPatch(c.id, patch); setEditing(false); }}
         />
-      ) : (
+      ) : hidesBody(c) ? null : (
         <p className="body">{c.body}</p>
       )}
 
-      {(c.anchor.entity || region || c.anchor.source) && (
+      {c.anchor.target && (
+        <button
+          type="button" className={`target-link${c.anchor.target.missing ? " missing" : ""}`} data-target-link={`${c.anchor.target.kind}:${c.anchor.target.id}`}
+          onClick={() => onFocus(c)} title={c.anchor.target.kind === "image" ? "Show on the cover" : "Show in the script"}
+        >
+          <span className="target-kind">{targetKindLabel(c.anchor.target.kind)}</span>
+          <span className="target-text">{targetChipText(c.anchor.target)}</span>
+          {c.anchor.target.missing && <span className="muted small" data-detached> · {c.anchor.target.kind === "copy" ? "this text is no longer in this version" : "detached: no longer in the script"}</span>}
+        </button>
+      )}
+      {(c.anchor.entity || region || c.anchor.source || c.request) && (
         <div className="meta">
+          {c.request && <span className="meta-item request-chip" data-request>↻ {requestText(c.request)}</span>}
           {c.anchor.entity && <span className="meta-item">{c.anchor.entity.label ?? c.anchor.entity.id}</span>}
           {region && <span className="meta-item"><RegionIcon /> {region.shape}</span>}
           {c.anchor.source && <span className="meta-item mono">{c.anchor.source.name} @ {c.anchor.source.time.toFixed(2)}s</span>}
@@ -219,9 +292,22 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
         </div>
       )}
 
+      {c.agent.proposal && c.human.status !== "deleted" && (() => {
+        const current = isCurrentProposal(c.agent.proposal, script ?? null);
+        const open = canAcceptInState(state);
+        return (
+          <ProposalView
+            comment={c} where="card" outdated={!current}
+            canAccept={current && open && !!onAcceptProposal}
+            lockedReason={current && !open ? "The next version is already delivered." : null}
+            onAccept={onAcceptProposal ? (id, rev) => void onAcceptProposal(id, rev) : undefined}
+          />
+        );
+      })()}
+
       {verify && (
         <div className="verify">
-          <span>Carried from the previous version. Is it fixed?</span>
+          <span>{needsVerification(c) ? "Carried from the previous version. Is it fixed?" : "The agent applied it. Is it fixed?"}</span>
           <button className="btn small ok" onClick={() => onStatus(c.id, "verified")}><CheckIcon /> Verified</button>
           <button className="btn small" onClick={() => onStatus(c.id, "reopened")}>Reopen</button>
         </div>
@@ -232,7 +318,7 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
       {c.carriedFrom?.remap?.status === "lost" && (
         <p className="small carried-line remap-lost">This moment was cut in this version.</p>
       )}
-      {c.carriedFrom?.time && c.carriedFrom.remap?.status !== "lost" && Math.abs(c.carriedFrom.time.start - c.anchor.time.start) > 0.02 && (
+      {c.carriedFrom?.time && c.anchor.time && c.carriedFrom.remap?.status !== "lost" && Math.abs(c.carriedFrom.time.start - c.anchor.time.start) > 0.02 && (
         <p className="muted small carried-line">Moved from {formatTimecode(c.carriedFrom.time.start, fps)} in {c.carriedFrom.review.replace(/^.*_(v\d+)$/, "$1")}{c.carriedFrom.remap?.status === "clamped" ? " (part of it was cut)" : ""}.</p>
       )}
       {verify && c.carriedFrom && <p className="muted small carried-line">Was #{c.carriedFrom.id.replace(/^c-/, "")} in the previous version.</p>}
@@ -240,11 +326,30 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
       {c.human.status === "reopened" && <p className="muted small">Reopened — the agent will look again.</p>}
 
       {c.thread.length > 0 && (
-        <ul className="thread">
-          {c.thread.map((m, i) => (
-            <li key={i} className={`msg ${m.author}`}><strong>{m.author === "agent" ? "Agent" : "You"}</strong> {m.text}</li>
-          ))}
+        <ul className={`thread${hidesBody(c) ? " opened" : ""}`}>
+          {c.thread.map((m, i) => {
+            const aboutAt = m.about ? findAttachment(c.thread, m.about.path) : null;
+            return (
+              <li key={i} className={`msg ${m.author}${m.asks ? " asks" : ""}${m.attachments?.length ? " has-files" : ""}`}>
+                {m.about && <AboutChip label={m.about.label || m.about.path.split("/").pop() || m.about.path} onOpen={aboutAt ? () => openAbout(aboutAt) : undefined} />}
+                <strong>{m.author === "agent" ? (m.asks ? "Agent asks" : "Agent") : "You"}</strong> {m.text}
+                {m.author === "agent" && m.attachments && m.attachments.length > 0 && (
+                  <ThreadAttachments
+                    rid={rid} commentId={c.id} message={i} items={m.attachments} asks={m.asks === true}
+                    answered={answeredPath(c.thread, i)} onReplyAbout={replyAbout}
+                    onOpen={(at) => setViewing(at === "compare" ? { message: i, compare: true } : at)}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
+      )}
+      {viewing && (
+        <AttachmentViewer
+          rid={rid} commentId={c.id} thread={c.thread} target={viewing} onTarget={setViewing} onClose={() => setViewing(null)}
+          onReplyAbout={replyAbout}
+        />
       )}
       {answeredWaiting && !replying && !editing && <p className="muted small answered-line"><CheckIcon /> Answered, waiting for the agent.</p>}
       {(replying || question) && !editing && (
@@ -257,8 +362,12 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
 
       {!editing && (
         <footer className="card-foot">
-          {!replying && !question && <button className="link" onClick={() => setReplying(true)}>Reply</button>}
+          {agentOpened && !replying && (
+            <button type="button" className="btn small" onClick={() => onStatus(c.id, closed ? "open" : "resolved_by_human")} data-close-message>{closed ? "Open again" : <><CheckIcon /> {question ? "Close without answering" : "Close"}</>}</button>
+          )}
+          {!replying && !question && !closed && <button className="link" onClick={() => setReplying(true)}>Reply</button>}
           <span className="spacer" />
+          {!agentOpened && <>
           <button className="icon-btn" disabled={!editable} onClick={() => setEditing(true)} title={editable ? "Edit" : "Locked while the review is not in progress"} aria-label="Edit comment"><EditIcon /></button>
           {confirmDelete ? (
             <>
@@ -268,6 +377,7 @@ function CommentCard({ comment: c, rid, fps, state, focused, onFocus, onPatch, o
           ) : (
             <button className="icon-btn" disabled={!editable} onClick={() => setConfirmDelete(true)} title={editable ? "Delete" : "Locked while the review is not in progress"} aria-label="Delete comment"><TrashIcon /></button>
           )}
+          </>}
         </footer>
       )}
     </article>
@@ -343,5 +453,14 @@ function EditForm({ comment: c, onSave, onCancel }: { comment: Comment; onSave: 
         <button className="btn small primary" disabled={!changed || !body.trim() || busy} onClick={() => void save()}>Save</button>
       </div>
     </div>
+  );
+}
+
+/** Pin glyph of a general comment (BL-080): pinned at the top of the list, no place on the timeline. */
+function PinIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 17v5" /><path d="M9 3h6l-1 7 4 3v2H6v-2l4-3z" />
+    </svg>
   );
 }

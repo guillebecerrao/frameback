@@ -159,3 +159,23 @@ describe("resolveTimeline", () => {
     await expect(resolveTimeline(video, { timelinePath: path.join(tmp, "bad.json") })).rejects.toThrow(/bad\.json/);
   });
 });
+
+describe("EDL transcripts stay in their folder (security review)", () => {
+  it("a source name with a path never reads a transcript outside transcripts/", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fb-edl-name-"));
+    try {
+      await fs.mkdir(path.join(dir, "edit", "transcripts"), { recursive: true });
+      const word = { words: [{ text: "secret", start: 0, end: 1 }] };
+      await fs.writeFile(path.join(dir, "outside.json"), JSON.stringify(word));
+      await fs.writeFile(path.join(dir, "edit", "transcripts", "cam.json"), JSON.stringify(word));
+      const edl = { ranges: [{ source: "../../outside", start: 0, end: 1 }, { source: "a/b", start: 0, end: 1 }, { source: "cam", start: 0, end: 1 }] };
+      await fs.writeFile(path.join(dir, "edit", "edl.json"), JSON.stringify(edl));
+      const { timeline, warnings } = await edlToTimeline(path.join(dir, "edit", "edl.json"));
+      const words = timeline.tracks.find((t) => t.id === "words")?.items ?? [];
+      expect(words).toHaveLength(1); // only the transcript of "cam"
+      expect(warnings.join("\n")).toMatch(/source name "\.\.\/\.\.\/outside" is not a plain name/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});

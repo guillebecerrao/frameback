@@ -5,10 +5,13 @@
  * (video-use shape, see docs/PROTOCOL.md §6) -> null. EDL-derived timelines are `approximate: true`:
  * the EDL describes the intended cut, not the rendered file.
  */
+import { qualityWarning } from "./drafts.js";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { SCHEMA_VERSION, Timeline, type TimelineItem, type TimelineTrack } from "./schema.js";
+import { Multicam, MutedRange, MUTED_LIMIT } from "./multicam-schema.js";
 import { StoreError, exists, type FrozenTimeline } from "./store.js";
 
 export interface ResolveTimelineOptions {
@@ -42,42 +45,58 @@ async function explicit<T>(kind: string, file: string, run: (f: string) => Promi
   }
 }
 
+/** A warning-safe error text: the errno code of fs errors (their message carries the absolute path, L3), else the message. */
+const errorText = (e: unknown): string => (e as NodeJS.ErrnoException)?.code ?? (e as Error)?.message ?? String(e);
+
 export async function resolveTimeline(videoPath: string, opts: ResolveTimelineOptions = {}): Promise<FrozenTimeline | null> {
   const video = path.resolve(videoPath);
   const stem = path.basename(video, path.extname(video));
   const dir = path.dirname(video);
   const warnings: string[] = [];
 
-  if (opts.timelinePath) return explicit("timeline", path.resolve(opts.timelinePath), (f) => fromSidecar(f, opts, warnings));
+  const sidecar = path.join(dir, `${stem}.timeline.json`);
+  // BL-169: the files beside a round folder pass its guard: a link that leads out of the folder is not followed
+  const usable = async (file: string): Promise<boolean> => {
+    if (!video.endsWith(".round")) return true;
+    const [real, realDir] = await Promise.all([fs.realpath(file).catch(() => null), fs.realpath(dir).catch(() => null)]);
+    if (real && realDir && real.startsWith(realDir + path.sep)) return true;
+    warnings.push(`ignored ${path.basename(file)}: it is a link that points outside the video's folder`);
+    return false;
+  };
+  if (opts.timelinePath) {
+    if (path.resolve(opts.timelinePath) === sidecar && !(await usable(sidecar))) return null;
+    return explicit("timeline", path.resolve(opts.timelinePath), (f) => fromSidecar(f, opts, warnings));
+  }
   if (opts.edlPath) return explicit("edl", path.resolve(opts.edlPath), (f) => fromEdl(f, video, opts, warnings));
 
-  const sidecar = path.join(dir, `${stem}.timeline.json`);
-  if (await exists(sidecar)) {
+  if (await exists(sidecar) && (await usable(sidecar))) {
     try {
       return await fromSidecar(sidecar, opts, warnings);
     } catch (e) {
-      warnings.push(`ignored invalid sidecar ${path.basename(sidecar)}: ${(e as Error).message}`);
+      warnings.push(`ignored invalid sidecar ${path.basename(sidecar)}: ${errorText(e)}`);
     }
   }
   const edl = path.join(dir, "edl.json");
-  if (await exists(edl)) {
+  if (await exists(edl) && (await usable(edl))) {
     try {
       return await fromEdl(edl, video, opts, warnings);
     } catch (e) {
-      warnings.push(`ignored invalid edl.json: ${(e as Error).message}`);
+      warnings.push(`ignored invalid edl.json: ${errorText(e)}`);
     }
   }
   return null;
 }
 
 async function fromSidecar(file: string, opts: ResolveTimelineOptions, warnings: string[]): Promise<FrozenTimeline> {
-  const timeline = parseJson(Timeline, await fs.readFile(file, "utf8"), file);
+  const bytes = await fs.readFile(file);
+  const timeline = parseJson(Timeline, dropInvalidMuted(dropInvalidMulticam(checkQuality(bytes.toString("utf8"), warnings), warnings), warnings), file);
   warnDurationDrift(timeline.duration, opts.videoDuration, warnings);
   return {
     timeline: { ...timeline, origin: "sidecar" },
     origin: "sidecar",
     sourceFile: file,
     sourceMtime: (await fs.stat(file)).mtime.toISOString(),
+    sourceHash: createHash("sha1").update(bytes).digest("hex"),
     approximate: false,
     warnings,
   };
@@ -99,6 +118,75 @@ async function fromEdl(file: string, video: string, opts: ResolveTimelineOptions
     approximate: true,
     warnings,
   };
+}
+
+/**
+ * BL-118: an invalid `multicam` block (PROTOCOL §6.1) never invalidates the sidecar: it is dropped with a warning and the
+ * rest loads as before. Returns the text to parse (unchanged when there is nothing to drop or it is not JSON).
+ */
+function dropInvalidMulticam(text: string, warnings: string[]): string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!raw || typeof raw !== "object" || !("multicam" in raw)) return text;
+  const rec = raw as Record<string, unknown>;
+  const res = Multicam.safeParse(rec.multicam);
+  if (res.success) return text;
+  const issue = res.error.issues[0];
+  warnings.push(`ignored invalid multicam: ${issue.path.join(".") || "(root)"}: ${issue.message}`);
+  delete rec.multicam;
+  return JSON.stringify(rec);
+}
+
+/**
+ * BL-163: `muted` entries that do not parse are dropped one by one (warning); a `muted` that is not a list is dropped
+ * whole. A range whose speaker is not a multicam speaker is kept, with a warning.
+ */
+/** BL-164: an unknown `quality` is warned about; one that is not a string is dropped (the sidecar still loads). */
+function checkQuality(text: string, warnings: string[]): string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!raw || typeof raw !== "object" || !("quality" in raw)) return text;
+  const rec = raw as Record<string, unknown>;
+  const w = qualityWarning(rec.quality);
+  if (w) warnings.push(w);
+  if (rec.quality != null && typeof rec.quality !== "string") {
+    delete rec.quality;
+    return JSON.stringify(rec);
+  }
+  return text;
+}
+
+function dropInvalidMuted(text: string, warnings: string[]): string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!raw || typeof raw !== "object" || !("muted" in raw)) return text;
+  const rec = raw as Record<string, unknown>;
+  if (rec.muted == null) return text;
+  if (!Array.isArray(rec.muted)) {
+    warnings.push("ignored invalid muted: not a list");
+    delete rec.muted;
+    return JSON.stringify(rec);
+  }
+  const kept = rec.muted.filter((m) => MutedRange.safeParse(m).success).slice(0, MUTED_LIMIT);
+  if (kept.length < rec.muted.length) warnings.push(`ignored ${rec.muted.length - kept.length} invalid muted range${rec.muted.length - kept.length === 1 ? "" : "s"}`);
+  const ids = new Set(Multicam.safeParse(rec.multicam).data?.speakers.map((sp) => sp.id) ?? []);
+  for (const who of new Set(kept.map((m) => (m as { speaker: string }).speaker))) {
+    if (!ids.has(who)) warnings.push(`muted: "${who}" is not a multicam speaker`);
+  }
+  rec.muted = kept;
+  return JSON.stringify(rec);
 }
 
 function warnDurationDrift(timelineDuration: number | null | undefined, videoDuration: number | null | undefined, warnings: string[]) {
@@ -207,6 +295,11 @@ export async function edlToTimeline(edlPath: string): Promise<{ timeline: Timeli
 async function loadTranscripts(edlDir: string, sources: string[], warnings: string[]): Promise<Map<string, Word[]>> {
   const out = new Map<string, Word[]>();
   for (const name of sources) {
+    // a source name is a plain name: never a path out of transcripts/ (security review)
+    if (!name || name.includes("/") || name.includes("\\") || name.includes("..") || name.includes("\0")) {
+      warnings.push(`source name ${JSON.stringify(name.slice(0, 80))} is not a plain name: its transcript is not read`);
+      continue;
+    }
     const file = path.join(edlDir, "transcripts", `${name}.json`);
     try {
       const t = parseJson(Transcript, await fs.readFile(file, "utf8"), file);
@@ -405,4 +498,13 @@ function parseJson<S extends z.ZodTypeAny>(schema: S, text: string, file: string
     throw new Error(`${path.basename(file)}: ${issue.path.join(".") || "(root)"}: ${issue.message}`);
   }
   return res.data;
+}
+
+/**
+ * BL-169: a round's sidecar rules, and the tracks it does not bring (`cuts`, `graphics`) come from `fallback` (what the
+ * manifest says, or what the review already had).
+ */
+export function completeTracks(primary: Timeline, fallback: Timeline | null): Timeline {
+  const missing = (fallback?.tracks ?? []).filter((t) => (t.id === "cuts" || t.id === "graphics") && !primary.tracks.some((x) => x.id === t.id));
+  return missing.length ? { ...primary, tracks: [...primary.tracks, ...missing] } : primary;
 }

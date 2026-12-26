@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatSpan, formatTimecode, frameCenter, frameIndex, stepFrames } from "./time";
+import { formatClock, formatSpan, formatTimecode, frameCenter, frameEndTime, frameIndex, stepFrames } from "./time";
 
 describe("frames", () => {
   it("absorbs float noise when indexing", () => {
@@ -15,6 +15,17 @@ describe("frames", () => {
     expect(frameIndex(stepFrames(1, 1, 24, 10), 24)).toBe(25);
     expect(stepFrames(0, -1, 24, 10)).toBeCloseTo(0.5 / 24, 9);
     expect(frameIndex(stepFrames(9.99, 5, 24, 10), 24)).toBe(239);
+  });
+});
+
+describe("frameEndTime (BL-040)", () => {
+  it("the frame's start (rVFC mediaTime) and its center (a snapped seek) give the same frame end", () => {
+    // 24 fps, frame 122 = [5.0833, 5.125): a word starting at 5.11 is on screen in that frame either way
+    const start = 122 / 24, center = frameCenter(122, 24);
+    expect(frameEndTime(start, 24)).toBe(frameEndTime(center, 24));
+    expect(frameEndTime(5.083333, 24)).toBe(frameEndTime(center, 24)); // mediaTime as Chromium reports it
+    expect(frameEndTime(center, 24)).toBeGreaterThanOrEqual(5.11);
+    expect(frameEndTime(center, 24)).toBeLessThan(123 / 24);
   });
 });
 

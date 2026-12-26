@@ -1,6 +1,6 @@
 {
   "name": "frameback",
-  "version": "0.1.2",
+  "version": "0.3.0",
   "description": "Local review tool for agentic video editing: anchor comments to frames, regions, ranges and timeline entities; your AI editing agent picks them up live.",
   "license": "MIT",
   "author": "Guillermo Becerra (GBO)",
@@ -23,7 +23,8 @@
     "README.md",
     "CHANGELOG.md",
     "SECURITY.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "engines": {
     "node": ">=20"
@@ -43,9 +44,11 @@
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && npm run build:web && npm run build:node",
     "build:web": "vite build --config web/vite.config.ts",
     "build:node": "tsup",
+    "notices": "node scripts/third-party-notices.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "test": "vitest run",
     "demo:make": "node examples/make-demo.mjs",
+    "demo:projects": "node examples/make-projects-demo.mjs",
     "demo": "node -e \"require('fs').existsSync('dist/cli/index.js')||process.exit(1)\" || npm run build; npm run demo:make && node dist/cli/index.js open examples/demo/edit/final_demo_v1.mp4",
     "smoke": "node scripts/smoke.mjs",
     "prepare": "npm run build"

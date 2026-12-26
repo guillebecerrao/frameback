@@ -9,12 +9,15 @@ import { startServer, type RunningServer } from "./index.js";
 import { Registry } from "./registry.js";
 import {
   FailureLimiter,
+  isLoopbackBind,
   isPrivateAddress,
   lanAddresses,
   newShareKey,
   parseShareTtl,
   planNetwork,
+  shareCookieName,
   remoteAllowed,
+  shareBindConflict,
   type ShareNetwork,
 } from "./share.js";
 
@@ -64,8 +67,7 @@ async function start(extra: Parameters<typeof startServer>[0] = {}): Promise<Run
 const local = (s: RunningServer) => ({ Host: `127.0.0.1:${s.port}` });
 
 /** A peer coming through a local proxy (`tailscale serve` style): loopback socket, foreign Host, with the key cookie. */
-function proxied(s: RunningServer) {
-  const cookie = `frameback_key=${s.share!.key}`;
+function proxied(s: RunningServer, cookie = `${shareCookieName(s.share!)}=${s.share!.key}`) {
   return (p: string, o: { method?: string; json?: unknown; headers?: Record<string, string> } = {}) =>
     raw(
       s.port,
@@ -112,15 +114,17 @@ describe("S1 · remote allowlist (peer with a valid key)", () => {
     expect((await send(`/api/reviews/${rid}`)).status).toBe(200);
     expect((await send(`/api/reviews/${rid}/timeline`)).status).toBe(200);
     expect((await send(`/api/reviews/${rid}/video-status`)).status).toBe(200);
+    expect((await send(`/api/reviews/${rid}/presence`)).status).toBe(200); // BL-077
+    expect((await send(`/api/reviews/${rid}/presence`, { method: "POST" })).status).toBe(403);
     const range = await send(`/media/${rid}/video`, { headers: { Range: "bytes=0-99" } });
     expect(range.status).toBe(206);
     expect(range.body.length).toBe(100);
     const created = await send(`/api/reviews/${rid}/comments`, { method: "POST", json: { comment: { anchor: { time: { start: 0 } }, category: "cut", body: "tighten" } } });
-    expect(created.status).toBe(200);
+    expect(created.status).toBe(201);
     const id = (JSON.parse(created.body) as { id: string }).id;
     expect((await send(`/api/reviews/${rid}/comments/${id}`, { method: "PATCH", json: { body: "tighter" } })).status).toBe(200);
     expect((await send(`/api/reviews/${rid}/comments/${id}/thread`, { method: "POST", json: { text: "and here" } })).status).toBe(200);
-    const snap = await raw(s.port, `/api/reviews/${rid}/comments/${id}/snapshot`, { Host: TS_NAME, Cookie: `frameback_key=${s.share!.key}`, "Content-Type": "image/jpeg" }, { method: "PUT", body: JPEG });
+    const snap = await raw(s.port, `/api/reviews/${rid}/comments/${id}/snapshot`, { Host: TS_NAME, Cookie: `${shareCookieName(s.share!)}=${s.share!.key}`, "Content-Type": "image/jpeg" }, { method: "PUT", body: JPEG });
     expect(snap.status).toBe(200);
     expect((await send(`/media/${rid}/snapshots/${id}.jpg`)).status).toBe(200);
     expect((await send(`/api/reviews/${rid}/comments`)).status).toBe(200);
@@ -128,13 +132,61 @@ describe("S1 · remote allowlist (peer with a valid key)", () => {
     expect((await send(`/api/reviews/${rid}/reopen`, { method: "POST" })).status).toBe(200);
     expect((await send(`/api/reviews/${rid}/comments/${id}`, { method: "DELETE" })).status).toBe(200);
   });
+  it("can write a general comment about the whole video (BL-080); scope plus a time is 400", async () => {
+    const created = await send(`/api/reviews/${rid}/comments`, { method: "POST", json: { comment: { anchor: { scope: "video" }, category: "pacing", body: "too slow overall" } } });
+    expect(created.status).toBe(201);
+    const c = JSON.parse(created.body) as { id: string; anchor: unknown; snapshot: unknown };
+    expect(c.anchor).toEqual({ scope: "video" });
+    expect(c.snapshot).toBeNull();
+    const bad = await send(`/api/reviews/${rid}/comments`, { method: "POST", json: { comment: { anchor: { scope: "video", time: { start: 0 } }, category: "pacing", body: "x" } } });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toContain("not allowed with scope");
+    expect((await send(`/api/reviews/${rid}/comments/${c.id}`, { method: "DELETE" })).status).toBe(200);
+  });
+  it("script versions (BL-042): readable only inside the shared review's chain, never writable", async () => {
+    const dir = path.join(tmp, "chain");
+    await fs.mkdir(dir);
+    const doc = JSON.stringify({
+      schemaVersion: 1, kind: "frameback.script", scriptId: "s", version: 1, source: "prewritten", producer: { name: "p" },
+      video: { file: "x.mp4" }, title: "T", sections: [{ id: "a", title: "A" }],
+    });
+    for (const [stem, byte] of [["vid_v1", 1], ["vid_v2", 2]] as const) {
+      await fs.writeFile(path.join(dir, `${stem}.mp4`), Buffer.alloc(3000, byte));
+      await fs.writeFile(path.join(dir, `${stem}.script.json`), doc);
+    }
+    await s.registry.register(path.join(dir, "vid_v1.mp4"), {});
+    const r2 = (await s.registry.register(path.join(dir, "vid_v2.mp4"), {})).entry.rid;
+    // BL-087 (M1): the reviewer link issued for r2 (the primary key unlocks only the first review, clip)
+    expect((await send(`/api/reviews/${r2}/script-versions`)).status).toBe(404);
+    const r2Key = new URL(s.share!.links(r2)[0].url).searchParams.get("key")!;
+    const r2Cookie = (await raw(s.port, `/?r=${r2}&key=${r2Key}`, { Host: TS_NAME })).headers["set-cookie"]![0].split(";")[0];
+    const as2 = proxied(s, r2Cookie);
+    const list = JSON.parse((await as2(`/api/reviews/${r2}/script-versions`)).body) as { versions: { id: string }[] };
+    expect(list.versions.map((v) => v.id)).toEqual(["vid_v1", "vid_v2"]);
+    expect((await as2(`/api/reviews/${r2}/script-versions/vid_v1`)).status).toBe(200);
+    // the other review of the server (clip) is not part of this chain; neither are paths
+    expect((await as2(`/api/reviews/${r2}/script-versions/${rid}`)).status).toBe(404);
+    expect((await as2(`/api/reviews/${r2}/script-versions/..%2F..%2Fetc`)).status).toBe(404);
+    expect((await as2(`/api/reviews/${r2}/script-versions`, { method: "POST", json: {} })).status).toBe(403);
+    expect((await as2(`/api/reviews/${r2}/script-versions/vid_v1`, { method: "DELETE" })).status).toBe(403);
+    // no key, no versions
+    expect((await raw(s.port, `/api/reviews/${r2}/script-versions`, { Host: TS_NAME })).status).toBe(401);
+  });
   it("the allowlist itself", () => {
     expect(remoteAllowed("POST", "/api/reviews")).toBe(false);
     expect(remoteAllowed("GET", "/api/reviews")).toBe(true);
     expect(remoteAllowed("POST", "/api/reviews/x/video-info")).toBe(false);
+    expect(remoteAllowed("POST", "/api/reviews/x/comments/c-0001/accept-proposal")).toBe(true); // BL-041: reviewer action
     expect(remoteAllowed("GET", "/api/share")).toBe(false);
     expect(remoteAllowed("HEAD", "/media/x/video")).toBe(true);
     expect(remoteAllowed("POST", "/media/x/video")).toBe(false);
+    // EP-004 (BL-058): the reviewer may choose a variant and see the variants / post text of their review
+    expect(remoteAllowed("POST", "/api/reviews/x/choice")).toBe(true);
+    expect(remoteAllowed("GET", "/media/x/asset/b")).toBe(true);
+    expect(remoteAllowed("GET", "/media/x/asset/post")).toBe(true);
+    expect(remoteAllowed("GET", "/media/x/asset/posts")).toBe(false);
+    expect(remoteAllowed("GET", "/media/x/asset/..")).toBe(false);
+    expect(remoteAllowed("DELETE", "/api/reviews/x/choice")).toBe(false);
     expect(remoteAllowed("GET", "/assets/index.js")).toBe(true);
     expect(remoteAllowed("POST", "/")).toBe(false);
   });
@@ -157,6 +209,7 @@ describe("S2 · only a direct localhost client skips the key", () => {
     expect((await raw(s.port, "/api/health", { ...local(s), Forwarded: "for=203.0.113.7" })).status).toBe(401);
   });
   it("the share links are for trusted local clients only, Tailscale first, never in health", async () => {
+    await s.registry.register(video, {}); // BL-087: a link is issued for a registered review
     const body = JSON.parse((await raw(s.port, "/api/share?rid=clip", local(s))).body) as { links: { url: string; kind: string }[]; mode: string };
     expect(body.mode).toBe("lan");
     expect(body.links.map((l) => l.kind)).toEqual(["tailscale", "lan"]);
@@ -333,7 +386,7 @@ describe.skipIf(!lan)("S8 · a real peer on this machine's LAN address", () => {
     expect(s.share!.listening).toEqual(["127.0.0.1", lan]);
     expect((await raw(s.port, "/api/reviews", host, { via: lan })).status).toBe(401);
     expect((await raw(s.port, `/?r=${rid}&key=${s.share!.key}`, host, { via: lan })).status).toBe(302);
-    const Cookie = `frameback_key=${s.share!.key}`;
+    const Cookie = `${shareCookieName(s.share!)}=${s.share!.key}`;
     expect((await raw(s.port, `/api/reviews/${rid}`, { ...host, Cookie }, { via: lan })).status).toBe(200);
     expect((await raw(s.port, `/media/${rid}/video`, { ...host, Cookie, Range: "bytes=0-9" }, { via: lan })).status).toBe(206);
     const post = await raw(s.port, "/api/reviews", { ...host, Cookie, "Content-Type": "application/json" }, { via: lan, method: "POST", body: JSON.stringify({ video: "/etc/hosts" }) });
@@ -361,5 +414,24 @@ describe("without --share nothing changes", () => {
   });
   it("the key is at least 128 bits", () => {
     expect(Buffer.from(newShareKey(), "base64url").length).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe("shareBindConflict (--share with FRAMEBACK_BIND)", () => {
+  it("allows an unset, empty or loopback bind", () => {
+    for (const bind of [undefined, "", "127.0.0.1", "::1", "localhost", " LOCALHOST "]) {
+      expect(isLoopbackBind(bind)).toBe(true);
+      expect(shareBindConflict(bind)).toBeUndefined();
+    }
+  });
+
+  it("refuses 0.0.0.0, :: and LAN addresses with an actionable message", () => {
+    for (const bind of ["0.0.0.0", "::", "192.168.1.20", "10.0.0.5"]) {
+      expect(isLoopbackBind(bind)).toBe(false);
+      const msg = shareBindConflict(bind);
+      expect(msg).toContain(`FRAMEBACK_BIND=${bind}`);
+      expect(msg).toMatch(/Unset FRAMEBACK_BIND/);
+      expect(msg).toMatch(/inside the container/);
+    }
   });
 });

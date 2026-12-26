@@ -1,6 +1,7 @@
 node_modules/
 dist/
 examples/demo/
+examples/projects-demo/
 test-results/
 playwright-report/
 *.log

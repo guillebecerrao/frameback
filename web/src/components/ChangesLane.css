@@ -1,0 +1,13 @@
+/* BL-168: what changed since the previous version */
+.lane-changes { height: 18px; }
+.chg { position: absolute; top: 3px; bottom: 3px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; background: var(--warn); opacity: 0.85; }
+.chg.k-graphic { background: var(--st-prepared); }
+.chg.k-layout { background: var(--st-acknowledged); }
+.chg:hover, .chg:focus-visible { opacity: 1; outline: 1px solid var(--text); }
+.chg-next { display: inline-flex; align-items: center; gap: 6px; }
+.chg-none { color: var(--text-3); font-size: 11.5px; }
+.mm-chg { position: absolute; top: 50%; height: 4px; min-width: 2px; margin-top: 8px; border-radius: 2px; background: var(--warn); pointer-events: none; }
+.mm-chg.mm-k-graphic { background: var(--st-prepared); }
+.mm-chg.mm-k-layout { background: var(--st-acknowledged); }
+.mt-next-wrap { flex: none; margin-left: 4px; }
+.mt-next-wrap .btn.chg-next { height: 36px; padding: 0 12px; border-radius: 18px; }

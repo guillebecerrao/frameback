@@ -93,6 +93,50 @@ describe("webhook push", () => {
     expect(() => checkWebhookConfig()).toThrow(/http\(s\)/);
   });
 
+  it("never puts the raw URL in a configuration error", () => {
+    process.env.FRAMEBACK_WEBHOOK_URL = "https://user:pw@";
+    let msg = "";
+    try { checkWebhookConfig(); } catch (e) { msg = (e as Error).message; }
+    expect(msg).toMatch(/valid URL/);
+    expect(msg).not.toContain("pw");
+    process.env.FRAMEBACK_WEBHOOK_URL = "ftp://user:pw@hooks.example.com/x?token=SECRETTOKEN";
+    try { checkWebhookConfig(); } catch (e) { msg = (e as Error).message; }
+    expect(msg).toMatch(/http\(s\)/);
+    for (const leak of ["SECRETTOKEN", "pw", "user", "hooks.example.com", "/x"]) expect(msg).not.toContain(leak);
+  });
+
+  it("warns once about plain http to a non-loopback host, not for https or loopback", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const ok of ["https://hooks.example.com/x", "http://localhost:1/x", "http://127.0.0.1:1/x", "http://127.5.6.7/x", "http://[::1]:1/x"]) {
+      process.env.FRAMEBACK_WEBHOOK_URL = ok;
+      checkWebhookConfig();
+    }
+    expect(err).not.toHaveBeenCalled();
+    process.env.FRAMEBACK_WEBHOOK_URL = "http://hooks.example.com/x?token=SECRETTOKEN";
+    checkWebhookConfig();
+    expect(err).toHaveBeenCalledTimes(1);
+    const line = String(err.mock.calls[0][0]);
+    expect(line).toMatch(/unencrypted/);
+    expect(line).not.toContain("SECRETTOKEN");
+    err.mockRestore();
+  });
+
+  it("does not retry a 4xx, but retries 408, 429 and 5xx", async () => {
+    process.env.FRAMEBACK_WEBHOOK_URL = "http://127.0.0.1:9/hook";
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(new Response("bad", { status: 400 }));
+    fireWebhook(ev(), "/r");
+    await new Promise((r) => setTimeout(r, 900));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (const status of [429, 408, 500]) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(new Response("x", { status })).mockResolvedValueOnce(new Response("ok"));
+      fireWebhook(ev(), "/r");
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    }
+    err.mockRestore();
+  });
+
   it("fires from the store when the reviewer submits, but not on comment.created", async () => {
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "fb-wh-"));
     const video = path.join(tmp, "final_v1.mp4");
@@ -105,5 +149,48 @@ describe("webhook push", () => {
     await S.submitReview(dir);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string).event_type).toBe("review.submitted");
+  });
+
+  it("BL-040: real store events truncate the script quote and a proposal's before/after to 280 characters", async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "fb-wh-"));
+    const video = path.join(tmp, "final_v1.mp4");
+    await fs.writeFile(video, "x");
+    const long = "w".repeat(4990) + " end.";
+    await fs.writeFile(path.join(tmp, "final_v1.script.json"), JSON.stringify({
+      schemaVersion: 1, kind: "frameback.script", scriptId: "wh", version: 1, source: "prewritten", video: { file: "final_v1.mp4" },
+      title: "T", sections: [{ id: "s-a", title: "A", ranges: [{ start: 0, end: 1 }], text: long }],
+    }));
+    process.env.FRAMEBACK_WEBHOOK_URL = "http://127.0.0.1:9/hook";
+    process.env.FRAMEBACK_WEBHOOK_EVENTS = "comment.created,comment.proposal_accepted";
+    const { prepareReview } = await import("../server/prepare.js");
+    const { dir } = await prepareReview(video);
+    const quote = long.slice(0, 500);
+    const c = await S.createComment(dir, { anchor: { target: { kind: "text", id: "s-a", field: "text", quote } }, category: "other", body: "b" });
+    await S.updateCommentAgent(dir, c.id, { proposal: { target: { kind: "text", id: "s-a", field: "text" }, before: long, after: "x".repeat(5000) } });
+    await S.acceptProposal(dir, c.id, 1);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [created, accepted] = fetchMock.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string));
+    expect(created.event_type).toBe("comment.created");
+    expect(Array.from(created.data.target.quote as string)).toHaveLength(280);
+    expect(accepted.event_type).toBe("comment.proposal_accepted");
+    expect(Array.from(accepted.data.before as string)).toHaveLength(280);
+    expect(Array.from(accepted.data.after as string)).toHaveLength(280);
+    expect(Array.from(accepted.data.target.quote as string).length).toBeLessThanOrEqual(280);
+    expect(JSON.stringify(accepted)).not.toContain(tmp); // never an absolute path
+    // the review keeps the full text
+    expect((await S.readComment(dir, c.id)).agent.proposal?.before).toBe(long);
+  });
+
+  it("truncates target.quote to 280 characters", async () => {
+    process.env.FRAMEBACK_WEBHOOK_URL = "http://127.0.0.1:9/hook";
+    const quote = "q".repeat(500);
+    fireWebhook(ev({ type: "review.submitted", data: { target: { kind: "text", id: "s-1", field: "text", quote }, body: "b" } }), "/r");
+    fireWebhook(ev({ type: "review.submitted", data: { target: { kind: "text", id: "s-1", field: "text", quote: "short" } } }), "/r");
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [long, short] = fetchMock.mock.calls.map((c) => JSON.parse((c[1] as RequestInit).body as string).data);
+    expect(long.target.quote).toHaveLength(280);
+    expect(long.target.quote.endsWith("…")).toBe(true);
+    expect(long.body).toBe("b");
+    expect(short.target.quote).toBe("short");
   });
 });

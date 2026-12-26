@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "ia_charla_reel-1-hook_cover-9x16_v09",
+  "video": {
+    "file": "../../../../../../../../etc/passwd"
+  },
+  "subject": {
+    "kind": "image-set",
+    "artifact": "cover-9x16",
+    "variants": [
+      {
+        "id": "a",
+        "file": "../../../../../../../../etc/passwd"
+      },
+      {
+        "id": "b",
+        "file": "../../ia_charla_reel-1-hook_cover-9x16_b_v02.jpg/../../../../proyecto.json"
+      },
+      {
+        "id": "c",
+        "file": "/etc/hosts"
+      }
+    ]
+  },
+  "state": "reviewing",
+  "round": 1,
+  "createdAt": "2026-11-22T11:00:00.000Z",
+  "updatedAt": "2026-11-22T11:00:00.000Z"
+}

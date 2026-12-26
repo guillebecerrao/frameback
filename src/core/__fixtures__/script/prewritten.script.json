@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.script",
+  "scriptId": "demo-video",
+  "version": 2,
+  "source": "prewritten",
+  "producer": {
+    "name": "example-producer",
+    "version": "1.0.0"
+  },
+  "createdAt": "2026-11-21T12:00:00.000Z",
+  "video": {
+    "file": "final_v2.mp4",
+    "duration": 40,
+    "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "title": "Why reviews take three rounds",
+  "summary": "Show how anchored feedback removes a review round",
+  "sections": [
+    {
+      "id": "s-hook",
+      "title": "Hook",
+      "purpose": "Stop the scroll with the cost of a bad round",
+      "ranges": [
+        {
+          "start": 0,
+          "end": 6.4
+        }
+      ],
+      "beats": [
+        "HOOK"
+      ],
+      "text": "Every review round costs you a day.",
+      "omitted": false
+    },
+    {
+      "id": "s-problem",
+      "title": "Problem",
+      "purpose": "Name the pain",
+      "ranges": [
+        {
+          "start": 6.4,
+          "end": 20
+        },
+        {
+          "start": 30,
+          "end": 34
+        }
+      ],
+      "beats": [
+        "PROBLEM"
+      ],
+      "text": "The agent cannot see what you see.\nSo feedback turns into long paragraphs.",
+      "omitted": false
+    },
+    {
+      "id": "s-aside",
+      "title": "Aside",
+      "purpose": "Cut in v2: too long",
+      "ranges": [],
+      "beats": null,
+      "text": "A story about the first prototype.",
+      "omitted": true
+    },
+    {
+      "id": "s-solution",
+      "title": "Solution",
+      "purpose": "Show the anchored comment",
+      "ranges": [
+        {
+          "start": 20,
+          "end": 30
+        }
+      ],
+      "beats": [
+        "SOLUTION"
+      ],
+      "text": "Click the frame, draw a box.",
+      "omitted": false
+    },
+    {
+      "id": "s-cta",
+      "title": "Call to action",
+      "purpose": null,
+      "ranges": [
+        {
+          "start": 34,
+          "end": 40
+        }
+      ],
+      "beats": [
+        "CTA"
+      ],
+      "text": "Try it on your next cut.",
+      "omitted": false
+    }
+  ],
+  "guidelines": [
+    {
+      "id": "g-palette",
+      "section": null,
+      "text": "Two accent colors max; captions in the bottom third"
+    },
+    {
+      "id": "g-hook-face",
+      "section": "s-hook",
+      "text": "Face visible in the first frame"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-001",
+      "section": "s-hook",
+      "text": "Open on the face, no title card",
+      "status": "active",
+      "origin": {
+        "review": "final_v1",
+        "comment": "c-0003"
+      },
+      "since": 2,
+      "supersedes": "d-000"
+    },
+    {
+      "id": "d-002",
+      "section": null,
+      "text": "Keep the video under 45 seconds",
+      "status": "active",
+      "origin": null,
+      "since": 1,
+      "supersedes": null
+    },
+    {
+      "id": "d-003",
+      "section": "s-solution",
+      "text": "Use a zoom instead of a split screen",
+      "status": "proposed",
+      "origin": null,
+      "since": 2,
+      "supersedes": null
+    }
+  ],
+  "animations": [
+    {
+      "id": "a-lt-1",
+      "section": "s-hook",
+      "kind": "lower_third",
+      "label": "Name + role",
+      "text": "Host · Video editor",
+      "start": 1.2,
+      "end": 4.8
+    },
+    {
+      "id": "a-punch-1",
+      "section": "s-problem",
+      "kind": "punch",
+      "label": "Punch-in",
+      "text": null,
+      "start": 8,
+      "end": 10
+    },
+    {
+      "id": "a-broll-1",
+      "section": "s-solution",
+      "kind": "broll",
+      "label": "City b-roll",
+      "text": null,
+      "start": 22,
+      "end": 25
+    },
+    {
+      "id": "a-end",
+      "section": "s-cta",
+      "kind": "end_card",
+      "label": "Subscribe card",
+      "text": null,
+      "start": 37,
+      "end": null
+    }
+  ],
+  "directions": [
+    {
+      "id": "r-1",
+      "section": "s-problem",
+      "kind": "recording",
+      "text": "Medium shot, eyes in the upper third"
+    },
+    {
+      "id": "r-2",
+      "section": "s-solution",
+      "kind": "editing",
+      "text": "Cut on the click, no transition"
+    }
+  ],
+  "original": {
+    "createdAt": "2026-11-10T09:00:00.000Z",
+    "title": "Why reviews take three rounds (pre-recording)",
+    "summary": null,
+    "sections": [
+      {
+        "id": "s-hook",
+        "title": "Hook",
+        "purpose": "Open with a question",
+        "ranges": null,
+        "beats": null,
+        "text": "How many rounds did your last edit take?",
+        "omitted": false
+      },
+      {
+        "id": "s-aside",
+        "title": "Aside",
+        "purpose": "Origin story",
+        "ranges": null,
+        "beats": null,
+        "text": "A story about the first prototype.",
+        "omitted": false
+      },
+      {
+        "id": "s-problem",
+        "title": "Problem",
+        "purpose": null,
+        "ranges": null,
+        "beats": null,
+        "text": "The agent cannot see what you see.",
+        "omitted": false
+      }
+    ],
+    "guidelines": [],
+    "decisions": [
+      {
+        "id": "d-000",
+        "section": "s-hook",
+        "text": "Open with a title card",
+        "status": "active",
+        "origin": null,
+        "since": null,
+        "supersedes": null
+      }
+    ],
+    "animations": [],
+    "directions": [
+      {
+        "id": "r-1",
+        "section": "s-problem",
+        "kind": "recording",
+        "text": "Medium shot"
+      }
+    ]
+  }
+}

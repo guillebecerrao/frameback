@@ -8,12 +8,14 @@
  *     edit/edl.json                                       ranges + broll (output-time placement)
  *     edit/transcripts/cam_a.json, cam_b.json             word-level transcripts with speaker ids
  *     edit/final_demo_v1.mp4                              the "delivered" cut (concat of ranges + broll overlay)
+ *     edit/final_demo_v1.script.json                      script sidecar (docs/PROTOCOL.md §8), synthetic content
  *
  * Usage: node examples/make-demo.mjs [--out examples/demo] [--force]
  * Requires ffmpeg + ffprobe on PATH (or FFMPEG / FFPROBE env vars).
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync, existsSync, rmSync, openSync, readSync, fstatSync, closeSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +28,8 @@ const FFMPEG = process.env.FFMPEG || "ffmpeg";
 
 const final = path.join(OUT, "edit", "final_demo_v1.mp4");
 if (existsSync(final) && !FORCE) {
-  console.log(`demo already exists: ${final} (use --force to regenerate)`);
+  const hint = existsSync(final.replace(/\.mp4$/, ".script.json")) ? "" : "; it has no script sidecar yet";
+  console.log(`demo already exists: ${final} (use --force to regenerate${hint})`);
   process.exit(0);
 }
 if (FORCE) rmSync(OUT, { recursive: true, force: true });
@@ -148,4 +151,96 @@ ff("-i", concat, "-ss", String(b.src_start), "-t", String(b.duration), "-i", pat
    "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
    "-c:a", "copy", "-movflags", "+faststart", final);
 rmSync(work, { recursive: true, force: true });
-console.log(`demo ready: ${final}  (${acc.toFixed(2)} s, ${ranges.length} ranges, ${broll.length} b-roll)`);
+
+// -------------------------------------------------------------- script ----
+// A synthetic script sidecar (docs/PROTOCOL.md §8), already resolved to output time like a real producer would.
+/** Same algorithm as Frameback's video fingerprint: sha1 of the first and last 64 KB (whole file when smaller). */
+function edgeHash(file) {
+  const CHUNK = 64 * 1024;
+  const fd = openSync(file, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const hash = createHash("sha1");
+    const buf = Buffer.alloc(CHUNK);
+    hash.update(buf.subarray(0, readSync(fd, buf, 0, CHUNK, 0)));
+    if (size > CHUNK) hash.update(buf.subarray(0, readSync(fd, buf, 0, CHUNK, Math.max(CHUNK, size - CHUNK))));
+    return hash.digest("hex");
+  } finally {
+    closeSync(fd);
+  }
+}
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const outRange = (i) => ({ start: r3(outStarts[i]), end: r3(outStarts[i] + (ranges[i].end - ranges[i].start)) });
+const merged = (...idx) => {
+  const out = [];
+  for (const r of idx.map(outRange)) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end + 1e-3) last.end = r.end;
+    else out.push({ ...r });
+  }
+  return out;
+};
+const said = (name, i) => LINES[name][i] + ".";
+const section = (id, title, purpose, rangeList, beats, text, omitted = false) =>
+  ({ id, title, purpose, ranges: rangeList, beats, text, omitted });
+const punch = ranges[1].punch[0];
+const script = {
+  schemaVersion: 1,
+  kind: "frameback.script",
+  scriptId: "frameback-demo",
+  version: 1,
+  source: "prewritten",
+  producer: { name: "make-demo", version: "1" },
+  createdAt: new Date().toISOString(),
+  video: { file: path.basename(final), duration: r3(acc), hash: edgeHash(final) },
+  title: "Reviewing an agent's edit",
+  summary: "Show why written feedback stalls an agent and how anchored comments fix it.",
+  sections: [
+    section("s-hook", "Hook", "Name the situation in one line", merged(0), ["HOOK"], said("cam_a", 0)),
+    section("s-problem", "Problem", "The agent cannot see what the reviewer sees", [outRange(1), outRange(3)], ["PROBLEM"],
+      `${said("cam_a", 1)}\n${said("cam_a", 2)}`),
+    section("s-question", "Question", "Voice the viewer's doubt", merged(2), ["QUESTION"], said("cam_b", 0)),
+    section("s-solution", "Solution", "Click, draw, comment: the agent gets the exact moment", merged(4, 5), ["SOLUTION"],
+      `${said("cam_b", 1)} ${said("cam_b", 2)}`),
+    section("s-wait", "Waiting", "Cut in v1: repeats the problem", [], null, said("cam_a", 3), true),
+    section("s-cta", "Call to action", null, merged(6), ["CTA"], said("cam_a", 4)),
+  ],
+  guidelines: [
+    { id: "g-palette", section: null, text: "Two accent colors at most; captions in the bottom third." },
+    { id: "g-hook-face", section: "s-hook", text: "Speaker on screen from the first frame." },
+  ],
+  decisions: [
+    { id: "d-001", section: null, text: "Keep the piece under 45 seconds.", status: "active", origin: null, since: 1, supersedes: null },
+    { id: "d-002", section: "s-wait", text: "Drop the waiting section: it repeats the problem.", status: "active", origin: null, since: 1, supersedes: null },
+    { id: "d-003", section: "s-solution", text: "Show the b-roll while the comment is explained.", status: "proposed", origin: null, since: 1, supersedes: null },
+  ],
+  animations: [
+    { id: "a-lt-1", section: "s-hook", kind: "lower_third", label: "Host", text: "Host · Demo channel", start: 0.4, end: 3.2 },
+    { id: "a-punch-1", section: "s-problem", kind: "punch", label: "Punch-in", text: null,
+      start: r3(outStarts[1] + (punch[0] - ranges[1].start)), end: r3(outStarts[1] + (punch[1] - ranges[1].start)) },
+    { id: "a-broll-1", section: "s-problem", kind: "broll", label: "City b-roll", text: null, start: b.start_in_output, end: r3(b.start_in_output + b.duration) },
+    { id: "a-end", section: "s-cta", kind: "end_card", label: "End card", text: "Try it on your next cut", start: r3(acc - 2), end: r3(acc) },
+  ],
+  directions: [
+    { id: "r-1", section: "s-problem", kind: "recording", text: "Medium shot, eyes in the upper third." },
+    { id: "r-2", section: "s-solution", kind: "editing", text: "Cut on the click, no transition." },
+  ],
+  original: {
+    createdAt: "2026-01-01T00:00:00.000Z",
+    title: "Reviewing an agent's edit (before recording)",
+    summary: null,
+    sections: [
+      section("s-hook", "Hook", "Open with a question", null, null, "How many rounds did your last edit take?"),
+      section("s-problem", "Problem", null, null, null, "The agent cannot see what you see."),
+      section("s-wait", "Waiting", null, null, null, "And while you review the agent just waits."),
+      section("s-solution", "Solution", null, null, null, "Click the frame and draw a box around the problem."),
+    ],
+    guidelines: [],
+    decisions: [{ id: "d-000", section: "s-hook", text: "Open with a title card.", status: "active", origin: null, since: null, supersedes: null }],
+    animations: [],
+    directions: [{ id: "r-1", section: "s-problem", kind: "recording", text: "Medium shot." }],
+  },
+};
+const scriptFile = final.replace(/\.mp4$/, ".script.json");
+writeFileSync(scriptFile, JSON.stringify(script, null, 2) + "\n");
+console.log(`demo ready: ${final}  (${acc.toFixed(2)} s, ${ranges.length} ranges, ${broll.length} b-roll, script ${path.basename(scriptFile)})`);

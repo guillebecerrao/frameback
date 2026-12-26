@@ -9,9 +9,18 @@ interface ModalProps {
   bare?: boolean;
 }
 
-/** Accessible in-app dialog: Esc and backdrop close it, focus moves in and returns on close. */
+/**
+ * Accessible in-app dialog: Esc and backdrop close it, focus moves in and returns on close.
+ *
+ * BL-117: focus moves in once, when the dialog opens, and returns once, when it closes. Callers often pass an inline
+ * `onClose`; with it in the effect's deps, every parent re-render re-ran the effect (cleanup refocused the field,
+ * the new run focused the dialog), and `usePhoneLayout` re-renders the shell on every focusin/focusout: a focus
+ * ping-pong that left no text field usable inside the dialog. `onClose` is read through a ref instead.
+ */
 export function Modal({ title, onClose, children, wide, bare }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -19,7 +28,7 @@ export function Modal({ title, onClose, children, wide, bare }: ModalProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       } else if (e.key === "Tab" && ref.current) {
         const focusable = ref.current.querySelectorAll<HTMLElement>("button, [href], input, textarea, select, [tabindex]:not([tabindex='-1'])");
         if (focusable.length === 0) return;
@@ -33,10 +42,10 @@ export function Modal({ title, onClose, children, wide, bare }: ModalProps) {
       window.removeEventListener("keydown", onKey, true);
       previous?.focus?.();
     };
-  }, [onClose]);
+  }, []); // once per open: see BL-117 above
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
       <div className={`modal${wide ? " wide" : ""}${bare ? " bare" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         {!bare && (
           <header className="modal-head">

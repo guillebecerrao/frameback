@@ -4,10 +4,16 @@ import path from "node:path";
 import {
   ACTORS,
   EVENT_TYPES,
+  HEARTBEAT_MS,
+  WATCH_TTL_MS,
+  readCursorFile,
+  writeCursorFile,
   lastSeq,
   p,
   readEvents,
   readReview,
+  locateMovedReview,
+  videoPathOf,
   resolveReviewDir,
   reviewExists,
   type Actor,
@@ -17,6 +23,8 @@ import {
 import { formatEventText } from "./format.js";
 
 const POLL_MS = 250;
+/** BL-108: how long a vanished review may stay unfound (deliver.py moves the video and its review in two steps) before `watch` gives up. */
+export const MISSING_GRACE_MS = 15_000;
 
 /** One-line stderr notice for a person running `watch` in a terminal; null when stdout is piped or `--json` is used. */
 export function humanViewNotice(stdoutIsTTY: boolean, json: boolean): string | null {
@@ -25,7 +33,6 @@ export function humanViewNotice(stdoutIsTTY: boolean, json: boolean): string | n
     : null;
 }
 
-const CURSOR_DIR = ".cursors";
 export const DEFAULT_CURSOR = "watch";
 
 export function parseCursorName(value: string): string {
@@ -35,24 +42,8 @@ export function parseCursorName(value: string): string {
   return value;
 }
 
-const cursorFile = (dir: string, name: string) => path.join(dir, CURSOR_DIR, `${name}.json`);
-
 async function loadCursor(dir: string, name: string): Promise<number | null> {
-  try {
-    const seq = JSON.parse(await fs.readFile(cursorFile(dir, name), "utf8"))?.seq;
-    return Number.isInteger(seq) && seq >= 0 ? seq : null;
-  } catch {
-    return null; // missing or unreadable: behave as a first run
-  }
-}
-
-/** Atomic (tmp + rename) so a crash never leaves a half-written cursor. */
-async function saveCursor(dir: string, name: string, seq: number): Promise<void> {
-  const file = cursorFile(dir, name);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(tmp, JSON.stringify({ seq }) + "\n");
-  await fs.rename(tmp, file);
+  return (await readCursorFile(dir, name))?.seq ?? null; // missing or unreadable: behave as a first run
 }
 
 export interface WatchOptions {
@@ -63,6 +54,10 @@ export interface WatchOptions {
   tail?: boolean;
   /** consumer name of the persisted cursor (default "watch"); --since and --tail take priority over the saved value */
   cursor?: string;
+  /** how often the cursor file is rewritten as a presence heartbeat (BL-077; default HEARTBEAT_MS) */
+  heartbeatMs?: number;
+  /** BL-108: how long to look for an archived review after it vanished from its path before ending (default MISSING_GRACE_MS) */
+  missingGraceMs?: number;
   format: "json" | "text";
   /**
    * Stop right after printing the first NEW event of this type. Replayed history does not count (after a reopen an
@@ -103,7 +98,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 /** Resolves with the event that satisfied `exitOn`, or null when aborted. */
 export async function watchReview(opts: WatchOptions): Promise<Event | null> {
   const { signal } = opts;
-  const dir = await resolveReviewDir(opts.target);
+  let dir = await resolveReviewDir(opts.target);
 
   let announced = false;
   let existedAtStart = true;
@@ -130,53 +125,105 @@ export async function watchReview(opts: WatchOptions): Promise<Event | null> {
     }
   }
   opts.log(`watching ${dir} (events after #${cursor}${resumed ? `, resumed from cursor '${cursorName}'` : ""})`);
+  // The cursor file doubles as the presence heartbeat (BL-077): rewritten when the cursor moves and every heartbeatMs,
+  // with `stoppedAt` on the way out. Readers that only know `{seq}` (0.1.2) keep working.
+  const startedAt = new Date().toISOString();
+  const heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
   let saved = -1;
+  let savedAt = 0;
+  let warned = false;
+  // BL-108: never (re)create a review folder: if the review is gone from `dir` (archived by deliver.py), writing the
+  // cursor would resurrect `<review>/.cursors/` as a ghost folder at the old path.
+  const writeCursor = async (stoppedAt?: string) => {
+    if (!(await reviewExists(dir))) return;
+    await writeCursorFile(dir, cursorName, {
+      seq: cursor, kind: "watch", heartbeatAt: new Date().toISOString(), ttlMs: Math.max(WATCH_TTL_MS, heartbeatMs * 4), startedAt,
+      ...(stoppedAt ? { stoppedAt } : {}),
+    }).catch((e) => {
+      if (!warned) opts.log(`could not save cursor: ${(e as Error).message}`);
+      warned = true;
+    });
+  };
   const persist = async () => {
-    if (cursor === saved) return;
+    if (cursor === saved && Date.now() - savedAt < heartbeatMs) return;
     saved = cursor;
-    await saveCursor(dir, cursorName, cursor).catch((e) => opts.log(`could not save cursor: ${(e as Error).message}`));
+    savedAt = Date.now();
+    await writeCursor();
   };
   await persist();
-
-  const actors = opts.actors?.length ? new Set<Actor>(opts.actors) : null;
-  const exitAfter = opts.since !== undefined ? opts.since : resumed ? cursor : existedAtStart ? endAtStart : 0;
-  let currentSubmitted = -1; // seq of the replayed review.submitted that is still current (the review is `submitted`)
-  if (opts.exitOn === "review.submitted" && (await readReview(dir)).state === "submitted") {
-    const submitted = (await readEvents(dir, 0)).filter((e) => e.type === "review.submitted");
-    if (submitted.length) currentSubmitted = submitted[submitted.length - 1].seq;
+  let videoPath = await videoPathOf(dir).catch(() => null);
+  try {
+    return await follow();
+  } finally {
+    await writeCursor(new Date().toISOString());
   }
 
-  let signature = "";
-  let lastSize = 0;
-  let lastIno: number | null = null;
-  while (!signal?.aborted) {
-    const st = await fs.stat(p.events(dir)).catch(() => null);
-    if (st && ((lastSize > 0 && st.size < lastSize) || (lastIno !== null && st.ino !== lastIno))) {
-      opts.log("event log restarted (review recreated); following it from the beginning");
-      cursor = 0;
-      signature = "";
+  async function follow(): Promise<Event | null> {
+    const actors = opts.actors?.length ? new Set<Actor>(opts.actors) : null;
+    const exitAfter = opts.since !== undefined ? opts.since : resumed ? cursor : existedAtStart ? endAtStart : 0;
+    let currentSubmitted = -1; // seq of the replayed review.submitted that is still current (the review is `submitted`)
+    if (opts.exitOn === "review.submitted" && (await readReview(dir)).state === "submitted") {
+      const submitted = (await readEvents(dir, 0)).filter((e) => e.type === "review.submitted");
+      if (submitted.length) currentSubmitted = submitted[submitted.length - 1].seq;
     }
-    if (st) {
-      lastSize = st.size;
-      lastIno = st.ino;
-    }
-    const next = st ? `${st.size}:${st.mtimeMs}` : "";
-    if (next !== signature) {
-      signature = next;
-      for (const ev of await readEvents(dir, cursor)) {
-        cursor = ev.seq;
-        if (actors && !actors.has(ev.actor)) {
-          await persist();
+
+    let signature = "";
+    let lastSize = 0;
+    let lastIno: number | null = null;
+    let missingSince = 0;
+    while (!signal?.aborted) {
+      if (!(await reviewExists(dir))) {
+        // BL-108: the review vanished from this path. Follow it to where it was archived (anteriores/…), with the
+        // same cursor, or end with a clear message; never recreate anything at the old path.
+        const moved = videoPath ? await locateMovedReview(videoPath, dir).catch(() => null) : null;
+        if (moved) {
+          opts.log(`review moved (archived) to ${moved.reviewDir}; following it there from cursor #${cursor}`);
+          dir = moved.reviewDir;
+          videoPath = moved.video;
+          signature = "";
+          lastSize = 0;
+          lastIno = null;
+          missingSince = 0;
+          saved = -1; // refresh the presence heartbeat at the new location
           continue;
         }
-        // `reviewDir` is not stored in the log; it lets an agent resolve relative paths such as `snapshot`
-        const line = opts.format === "json" ? JSON.stringify({ ...ev, reviewDir: dir }) : formatEventText(ev, dir);
-        await opts.write(line);
-        await persist();
-        if (ev.type === opts.exitOn && (ev.seq > exitAfter || ev.seq === currentSubmitted)) return ev;
+        missingSince ||= Date.now();
+        if (Date.now() - missingSince >= (opts.missingGraceMs ?? MISSING_GRACE_MS)) {
+          throw new Error(`review at ${dir} no longer exists and was not found archived; stopping (restart watch on the new version)`);
+        }
+        await sleep(POLL_MS, signal);
+        continue;
       }
+      missingSince = 0;
+      const st = await fs.stat(p.events(dir)).catch(() => null);
+      if (st && ((lastSize > 0 && st.size < lastSize) || (lastIno !== null && st.ino !== lastIno))) {
+        opts.log("event log restarted (review recreated); following it from the beginning");
+        cursor = 0;
+        signature = "";
+      }
+      if (st) {
+        lastSize = st.size;
+        lastIno = st.ino;
+      }
+      const next = st ? `${st.size}:${st.mtimeMs}` : "";
+      if (next !== signature) {
+        signature = next;
+        for (const ev of await readEvents(dir, cursor)) {
+          cursor = ev.seq;
+          if (actors && !actors.has(ev.actor)) {
+            await persist();
+            continue;
+          }
+          // `reviewDir` is not stored in the log; it lets an agent resolve relative paths such as `snapshot`
+          const line = opts.format === "json" ? JSON.stringify({ ...ev, reviewDir: dir }) : formatEventText(ev, dir);
+          await opts.write(line);
+          await persist();
+          if (ev.type === opts.exitOn && (ev.seq > exitAfter || ev.seq === currentSubmitted)) return ev;
+        }
+      }
+      await persist(); // heartbeat
+      await sleep(POLL_MS, signal);
     }
-    await sleep(POLL_MS, signal);
+    return null;
   }
-  return null;
 }

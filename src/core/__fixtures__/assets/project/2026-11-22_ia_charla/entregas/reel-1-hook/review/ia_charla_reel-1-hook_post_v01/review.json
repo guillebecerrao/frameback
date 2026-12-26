@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "ia_charla_reel-1-hook_post_v01",
+  "video": {
+    "file": "../../ia_charla_reel-1-hook_post_v01.md",
+    "fingerprint": {
+      "size": 260,
+      "mtimeMs": 1795000000000,
+      "hash": "5d59c28ca7fe8761d8d8653dd2ba54393883f71f"
+    },
+    "duration": null,
+    "fps": null,
+    "width": null,
+    "height": null
+  },
+  "subject": {
+    "kind": "post",
+    "file": "../../ia_charla_reel-1-hook_post_v01.md",
+    "fingerprint": {
+      "size": 260,
+      "mtimeMs": 1795000000000,
+      "hash": "5d59c28ca7fe8761d8d8653dd2ba54393883f71f"
+    }
+  },
+  "timeline": null,
+  "script": null,
+  "state": "reviewing",
+  "round": 1,
+  "previous": null,
+  "nextVideo": null,
+  "createdAt": "2026-11-22T11:10:00.000Z",
+  "submittedAt": null,
+  "updatedAt": "2026-11-22T11:10:00.000Z"
+}

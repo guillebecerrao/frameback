@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineTrack } from "@core/schema";
-import { indexTrack, mergeRuns, packRows, tickStep, visibleItems, visibleWindow } from "./virtual";
+import { HeightIndex, indexTrack, mergeRuns, packRows, tickStep, visibleItems, visibleWindow, windowRows } from "./virtual";
 
 const track = (items: [string, number, number | null][]): TimelineTrack => ({
   id: "t", label: "T", kind: "segments",
@@ -56,5 +56,31 @@ describe("mergeRuns", () => {
   it("merges items closer than the gap", () => {
     const items = [{ id: "a", type: "w", start: 0, end: 1 }, { id: "b", type: "w", start: 1.05, end: 2 }, { id: "c", type: "w", start: 5, end: 6 }];
     expect(mergeRuns(items as never, 0.1)).toEqual([{ start: 0, end: 2 }, { start: 5, end: 6 }]);
+  });
+});
+
+describe("HeightIndex / windowRows", () => {
+  it("sums estimated heights and finds rows by offset", () => {
+    const idx = new HeightIndex(5, () => 100);
+    expect(idx.total()).toBe(500);
+    expect(idx.offsetOf(3)).toBe(300);
+    expect(idx.indexAt(0)).toBe(0);
+    expect(idx.indexAt(99.9)).toBe(0);
+    expect(idx.indexAt(100)).toBe(1);
+    expect(idx.indexAt(10_000)).toBe(4);
+  });
+  it("replaces estimates with measurements and reports the change", () => {
+    const idx = new HeightIndex(3, () => 50);
+    expect(idx.set(1, 80)).toBe(30);
+    expect(idx.set(1, 80.2)).toBe(0);
+    expect(idx.offsetOf(2)).toBe(130);
+    idx.reestimate(() => 10);
+    expect(idx.total()).toBe(10 + 80 + 10); // the measured row keeps its height
+  });
+  it("windows the rows with overscan", () => {
+    const idx = new HeightIndex(100, () => 20);
+    expect(windowRows(idx, 1000, 200, 100)).toEqual({ first: 45, last: 65 });
+    expect(windowRows(idx, 0, 200, 0)).toEqual({ first: 0, last: 10 });
+    expect(windowRows(new HeightIndex(0, () => 1), 0, 100)).toEqual({ first: 0, last: -1 });
   });
 });

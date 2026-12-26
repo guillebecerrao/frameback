@@ -107,3 +107,41 @@ describe("exportReview", () => {
     expect(parsed.comments[0]).toMatchObject({ id: c.id, group: "needs_action", stale: false, snapshotPath: null });
   });
 });
+
+describe("BL-158: messages the agent opened", () => {
+  it("are listed apart from the work, until the reviewer replies", async () => {
+    const m = await S.openAgentComment(dir, "Three covers are ready.");
+    let md = await exportReview(dir);
+    expect(md).toContain("## Messages from the agent (nothing to do) (1)");
+    expect(md).toContain("1 opened by the agent (messages)");
+    expect(md).not.toMatch(/## (Applied|Needs action)/);
+    await S.addThreadMessage(dir, m.id, "human", "Use B");
+    md = await exportReview(dir);
+    expect(md).toContain("## Needs action (1)");
+    expect(md).toContain("the reviewer replied");
+    await S.setHumanStatus(dir, m.id, "resolved_by_human");
+    expect(await exportReview(dir)).toContain("## Messages from the agent");
+  });
+});
+
+describe("the owner writes while the agent works", () => {
+  it.each([["a comment of the owner", false], ["a message of the agent", true]])("%s: what the agent had not read is under what needs action, and never covered by a note", async (_, opened) => {
+    const id = opened ? (await S.openAgentComment(dir, "A draft.")).id : (await add("title", 1)).id;
+    await S.addThreadMessage(dir, id, "human", "change the title");
+    await S.noteDelivered(dir, [{ id, messages: (await S.readComment(dir, id)).thread.length }]);
+    await S.addThreadMessage(dir, id, "human", "and remove the music");
+    await S.updateCommentAgent(dir, id, { status: "applied" });
+    await S.updateCommentAgent(dir, id, { plan: "only a note" });
+    const md = await exportReview(dir);
+    expect(md).toContain("## Needs action (1)");
+    expect(md).not.toMatch(/## (Applied|Messages)/);
+    await S.updateCommentAgent(dir, id, { status: "applied", seenMessages: (await S.readComment(dir, id)).thread.length });
+    expect(await exportReview(dir)).not.toContain("## Needs action");
+  });
+  it("what nobody is known to have read stays open", async () => {
+    const { id } = await add("title", 1);
+    await S.addThreadMessage(dir, id, "human", "and remove the music");
+    await S.updateCommentAgent(dir, id, { status: "applied" });
+    expect(await exportReview(dir)).toContain("## Needs action (1)");
+  });
+});

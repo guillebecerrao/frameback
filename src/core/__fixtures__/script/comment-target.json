@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0008",
+  "createdAt": "2026-11-09T03:00:00.000Z",
+  "updatedAt": "2026-11-09T03:00:00.000Z",
+  "anchor": {
+    "target": {
+      "kind": "decision",
+      "id": "d-002",
+      "field": null,
+      "quote": null,
+      "offsets": null,
+      "label": "Keep the video under 45 seconds",
+      "scriptVersion": 2
+    }
+  },
+  "category": "other",
+  "action": "question",
+  "priority": "should",
+  "body": "Is 45 s still the limit for this channel?",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "pending",
+    "plan": null,
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": null,
+    "updatedAt": null
+  },
+  "thread": [],
+  "carriedFrom": null
+}

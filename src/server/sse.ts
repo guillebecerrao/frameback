@@ -2,11 +2,12 @@
 import { promises as fs } from "node:fs";
 import type { Request, Response } from "express";
 import { p, readEvents } from "../core/index.js";
+import type { Event } from "../core/schema.js";
 
 const POLL_MS = 250;
 const HEARTBEAT_MS = 15_000;
 
-export function streamEvents(req: Request, res: Response, reviewDir: string, since: number): void {
+export function streamEvents(req: Request, res: Response, reviewDir: string, since: number, seenAs: (ev: Event) => Event = (ev) => ev): void {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
@@ -39,7 +40,7 @@ export function streamEvents(req: Request, res: Response, reviewDir: string, sin
         signature = next;
         for (const ev of await readEvents(reviewDir, cursor)) {
           if (closed) return;
-          res.write(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
+          res.write(`id: ${ev.seq}\ndata: ${JSON.stringify(seenAs(ev))}\n\n`);
           cursor = ev.seq;
         }
       }

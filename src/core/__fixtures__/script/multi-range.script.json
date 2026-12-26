@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.script",
+  "scriptId": "demo-video",
+  "version": 2,
+  "source": "prewritten",
+  "producer": {
+    "name": "example-producer",
+    "version": "1.0.0"
+  },
+  "createdAt": "2026-11-21T12:00:00.000Z",
+  "video": {
+    "file": "final_v2.mp4",
+    "duration": 40,
+    "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "title": "Why reviews take three rounds",
+  "summary": "Show how anchored feedback removes a review round",
+  "sections": [
+    {
+      "id": "s-problem",
+      "title": "Problem",
+      "purpose": null,
+      "ranges": [
+        {
+          "start": 30,
+          "end": 34
+        },
+        {
+          "start": 6.4,
+          "end": 20
+        }
+      ],
+      "beats": null,
+      "text": "Two places in the cut.",
+      "omitted": false
+    },
+    {
+      "id": "s-rest",
+      "title": "Everything else",
+      "purpose": null,
+      "ranges": [
+        {
+          "start": 0,
+          "end": 6.4
+        },
+        {
+          "start": 20,
+          "end": 30
+        },
+        {
+          "start": 34,
+          "end": 40
+        }
+      ],
+      "beats": null,
+      "text": null,
+      "omitted": false
+    }
+  ],
+  "guidelines": [],
+  "decisions": [],
+  "animations": [],
+  "directions": []
+}

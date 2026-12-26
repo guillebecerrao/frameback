@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.script",
+  "scriptId": "proposal-demo",
+  "version": 1,
+  "source": "prewritten",
+  "producer": {
+    "name": "example-producer",
+    "version": "1.0.0"
+  },
+  "createdAt": "2026-11-21T12:00:00.000Z",
+  "video": {
+    "file": "final_v1.mp4",
+    "duration": 40,
+    "hash": null
+  },
+  "title": "Why reviews take three rounds",
+  "summary": "Show how anchored feedback removes a review round",
+  "sections": [
+    {
+      "id": "s-hook",
+      "title": "Hook",
+      "purpose": "Stop the scroll with the cost of a bad round",
+      "ranges": [
+        {
+          "start": 0,
+          "end": 6.4
+        }
+      ],
+      "beats": null,
+      "text": "Every review round costs you a day.",
+      "omitted": false
+    },
+    {
+      "id": "s-problem",
+      "title": "Problem",
+      "purpose": "Name the pain",
+      "ranges": [
+        {
+          "start": 6.4,
+          "end": 30
+        }
+      ],
+      "beats": null,
+      "text": "The agent cannot see what you see.\nSo feedback turns into long paragraphs.",
+      "omitted": false
+    },
+    {
+      "id": "s-cta",
+      "title": "Call to action",
+      "purpose": "Invite to try it",
+      "ranges": [
+        {
+          "start": 30,
+          "end": 40
+        }
+      ],
+      "beats": null,
+      "text": "Try it on your next edit.",
+      "omitted": false
+    }
+  ],
+  "guidelines": [
+    {
+      "id": "g-palette",
+      "section": null,
+      "text": "Two accent colors max; captions bottom third"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-001",
+      "section": "s-hook",
+      "text": "Open on the face, no title card",
+      "status": "active",
+      "origin": null,
+      "since": 1,
+      "supersedes": null
+    }
+  ],
+  "animations": [
+    {
+      "id": "a-lt-1",
+      "section": "s-hook",
+      "kind": "lower_third",
+      "label": "Name + role",
+      "text": "Host · Video editor",
+      "start": 1.2,
+      "end": 4.8
+    }
+  ],
+  "directions": [
+    {
+      "id": "r-1",
+      "section": "s-problem",
+      "kind": "recording",
+      "text": "Medium shot, eyes upper third"
+    }
+  ],
+  "original": null
+}

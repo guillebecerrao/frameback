@@ -83,3 +83,87 @@ export function mergeRuns(items: TimelineItem[], minGap: number): { start: numbe
   }
   return runs;
 }
+
+// ------------------------------------------------------------------ vertical lists ----
+// Windowing for a vertical list of rows with variable heights (the script pane, BL-037): estimated heights are
+// replaced by measured ones as rows mount; offsets are prefix sums rebuilt lazily after changes.
+
+export class HeightIndex {
+  private h: Float64Array;
+  private measured: Uint8Array;
+  private prefix: Float64Array; // prefix[i] = top of row i; prefix[n] = total
+  private dirty = true;
+
+  constructor(count: number, private estimate: (i: number) => number) {
+    this.h = new Float64Array(count);
+    this.measured = new Uint8Array(count);
+    this.prefix = new Float64Array(count + 1);
+    for (let i = 0; i < count; i++) this.h[i] = estimate(i);
+  }
+
+  get count() { return this.h.length; }
+
+  /** Record a measured height; returns the change (0 when equal within half a pixel). */
+  set(i: number, height: number): number {
+    if (i < 0 || i >= this.h.length) return 0;
+    this.measured[i] = 1;
+    const d = height - this.h[i];
+    if (Math.abs(d) < 0.5) return 0;
+    this.h[i] = height;
+    this.dirty = true;
+    return d;
+  }
+
+  height(i: number) { return this.h[i]; }
+  isMeasured(i: number) { return this.measured[i] === 1; }
+
+  /** Re-estimate the rows that were never measured (e.g. after the list width changed). */
+  reestimate(estimate: (i: number) => number) {
+    this.estimate = estimate;
+    for (let i = 0; i < this.h.length; i++) if (!this.measured[i]) this.h[i] = estimate(i);
+    this.dirty = true;
+  }
+
+  private build() {
+    if (!this.dirty) return;
+    let y = 0;
+    for (let i = 0; i < this.h.length; i++) {
+      this.prefix[i] = y;
+      y += this.h[i];
+    }
+    this.prefix[this.h.length] = y;
+    this.dirty = false;
+  }
+
+  offsetOf(i: number): number {
+    this.build();
+    return this.prefix[Math.max(0, Math.min(i, this.h.length))];
+  }
+
+  total(): number {
+    this.build();
+    return this.prefix[this.h.length];
+  }
+
+  /** Index of the row covering y (clamped to the list). */
+  indexAt(y: number): number {
+    this.build();
+    const n = this.h.length;
+    if (n === 0) return 0;
+    let lo = 0, hi = n; // first row whose bottom > y
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.prefix[mid + 1] > y) hi = mid;
+      else lo = mid + 1;
+    }
+    return Math.min(lo, n - 1);
+  }
+}
+
+/** Rows to render for a viewport: [first, last] inclusive, with `overscan` px above and below. */
+export function windowRows(idx: HeightIndex, scrollTop: number, viewHeight: number, overscan = 600): { first: number; last: number } {
+  if (idx.count === 0) return { first: 0, last: -1 };
+  const first = idx.indexAt(Math.max(0, scrollTop - overscan));
+  const last = idx.indexAt(scrollTop + Math.max(0, viewHeight) + overscan);
+  return { first, last };
+}

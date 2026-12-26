@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "kind": "frameback.script",
+  "scriptId": "demo-video",
+  "version": 2,
+  "source": "prewritten",
+  "producer": {
+    "name": "example-producer",
+    "version": "1.0.0"
+  },
+  "createdAt": "2026-11-21T12:00:00.000Z",
+  "video": {
+    "file": "final_v2.mp4",
+    "duration": 40,
+    "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "title": "<script>alert(1)</script>",
+  "summary": "<img src=x onerror=alert(1)> **not markdown**",
+  "sections": [
+    {
+      "id": "s-x",
+      "title": "<b>Bold?</b>",
+      "purpose": "javascript:alert(1)",
+      "ranges": [
+        {
+          "start": 0,
+          "end": 40
+        }
+      ],
+      "beats": null,
+      "text": "[link](javascript:alert(1))\n<iframe src=\"https://example.invalid\"></iframe>",
+      "omitted": false
+    }
+  ],
+  "guidelines": [
+    {
+      "id": "g-x",
+      "section": null,
+      "text": "\"><svg onload=alert(1)>"
+    }
+  ],
+  "decisions": [],
+  "animations": [
+    {
+      "id": "a-x",
+      "section": "s-x",
+      "kind": "card",
+      "label": "<u>card</u>",
+      "text": "&lt;escaped&gt;",
+      "start": 1,
+      "end": 2
+    }
+  ],
+  "directions": []
+}

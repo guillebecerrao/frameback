@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0003",
+  "createdAt": "2026-11-22T11:14:00.000Z",
+  "updatedAt": "2026-11-22T11:14:00.000Z",
+  "anchor": {
+    "scope": "video"
+  },
+  "category": "caption",
+  "action": "change",
+  "priority": "should",
+  "body": "Shorter overall; one emoji per block at most.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "pending",
+    "plan": null,
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": null,
+    "updatedAt": null
+  },
+  "thread": [],
+  "carriedFrom": null
+}

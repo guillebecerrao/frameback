@@ -74,6 +74,35 @@ describe("store", () => {
     expect(r.state).toBe("reviewing");
   });
 
+  it("thread messages: agent replies are informative unless they ask (BL-073)", async () => {
+    const { dir } = await S.openReview(video);
+    const c = await S.createComment(dir, nc("x"));
+    await S.updateCommentAgent(dir, c.id, { status: "prepared" });
+    let got = await S.addThreadMessage(dir, c.id, "agent", "done, I cut it");
+    expect(got.thread.at(-1)).toMatchObject({ author: "agent", asks: false });
+    expect(S.isUnansweredQuestion(got)).toBe(false);
+    got = await S.addThreadMessage(dir, c.id, "agent", "cut or zoom?", { asks: true });
+    expect(S.isUnansweredQuestion(got)).toBe(true);
+    got = await S.addThreadMessage(dir, c.id, "human", "cut", { asks: true });
+    expect(got.thread.at(-1)).not.toHaveProperty("asks"); // never on human messages
+    expect(S.isUnansweredQuestion(got)).toBe(false);
+    const events = (await S.readEvents(dir)).filter((e) => e.type === "thread.message");
+    expect(events.map((e) => e.data)).toEqual([
+      { message: 1, author: "agent", text: "done, I cut it", asks: false },
+      { message: 2, author: "agent", text: "cut or zoom?", asks: true },
+      { message: 3, author: "human", text: "cut" },
+    ]);
+  });
+
+  it("legacy agent messages without asks count as questions only in needs_info (BL-073)", () => {
+    const legacy = { author: "agent" as const, at: "2026-01-01T00:00:00Z", text: "hi" };
+    for (const status of ["pending", "acknowledged", "in_progress", "prepared", "applied", "declined"] as const) {
+      expect(S.isUnansweredQuestion({ thread: [legacy], agent: { status } })).toBe(false);
+    }
+    expect(S.isUnansweredQuestion({ thread: [legacy], agent: { status: "needs_info" } })).toBe(true);
+    expect(S.isUnansweredQuestion({ thread: [], agent: { status: "needs_info" } })).toBe(true);
+  });
+
   it("carries comments without triggering rework", async () => {
     const v1 = await S.openReview(video);
     const c = await S.createComment(v1.dir, nc("fix"), { snapshot: Buffer.from([1]) });

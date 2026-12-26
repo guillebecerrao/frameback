@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0007",
+  "createdAt": "2026-11-09T03:00:00.000Z",
+  "updatedAt": "2026-11-09T03:00:00.000Z",
+  "anchor": {
+    "time": {
+      "start": 12.48,
+      "end": 15.2
+    },
+    "frame": 299,
+    "region": {
+      "shape": "rect",
+      "x": 0.52,
+      "y": 0.1,
+      "w": 0.3,
+      "h": 0.25
+    },
+    "entity": {
+      "track": "cuts",
+      "id": "range:1",
+      "type": "range",
+      "label": "PROBLEM · cam_a 30.00–43.60"
+    },
+    "source": {
+      "name": "cam_a",
+      "time": 36.08
+    },
+    "transcript": "feedback turns into long paragraphs"
+  },
+  "category": "framing",
+  "action": "change",
+  "priority": "should",
+  "body": "Center the speaker.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "prepared",
+    "plan": "Shift crop",
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": 1,
+    "updatedAt": "2026-11-09T03:05:00.000Z"
+  },
+  "thread": [],
+  "carriedFrom": {
+    "review": "final_v1",
+    "id": "c-0003",
+    "time": {
+      "start": 25,
+      "end": null
+    },
+    "remap": {
+      "method": "source",
+      "status": "exact"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "c-0001",
+  "createdAt": "2026-11-22T11:12:00.000Z",
+  "updatedAt": "2026-11-22T11:12:00.000Z",
+  "anchor": {
+    "target": {
+      "kind": "copy",
+      "id": "instagram",
+      "quote": "bajamos de tres a una",
+      "offsets": {
+        "start": 59,
+        "end": 80
+      },
+      "label": "Instagram"
+    }
+  },
+  "category": "caption",
+  "action": "change",
+  "priority": "should",
+  "body": "Say 'de tres rondas a una', it reads better.",
+  "snapshot": null,
+  "human": {
+    "status": "open",
+    "revision": 1
+  },
+  "agent": {
+    "status": "pending",
+    "plan": null,
+    "reply": null,
+    "appliedIn": null,
+    "seenRevision": null,
+    "updatedAt": null
+  },
+  "thread": [],
+  "carriedFrom": null,
+  "request": null
+}
